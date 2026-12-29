@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Rustwater</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#17201f">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script></head><body>
+<canvas id="view"></canvas>
+<div id="hud">
+  <div id="ticket"><div id="gun"></div><div class="col"><span id="clock">00:00</span><span id="cash">$00000000</span><span id="ammo"></span></div>
+    <div id="vitals"><div id="health"><em>&#9829;</em><u><s id="hpline"></s></u><span id="hp">100</span></div><div id="armor"><em>&#9960;</em><u><s id="arline"></s></u><span id="ar">0</span></div></div>
+    <div id="heat" aria-label="Heat level"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  <canvas id="radar" width="220" height="220"></canvas><div id="stamina"><i id="stam"></i></div>
+  <div id="labels"><div id="carname"></div><div id="station"></div><div id="zone"></div></div>
+  <div id="timer" hidden></div><div id="objective" hidden></div><div id="toast"></div><div id="cross" hidden></div>
+</div>
+<div id="scope" hidden></div><div id="hurt"></div><div id="wheel" hidden></div><div id="banner"></div>
+<div id="cine"><div id="cinetitle"></div><div id="sub"><b></b><span></span></div></div>
+<div id="touch" hidden><div id="stick"><i></i></div>
+  <button data-a="fire" style="right:22px;bottom:92px" class="big">Fire</button><button data-a="aim" data-toggle="1" style="right:112px;bottom:112px">Aim</button><button data-a="jump" style="right:104px;bottom:40px">Jump<br>Brake</button><button data-a="enter" style="right:24px;bottom:186px">Car</button><button data-a="wheel" data-toggle="1" style="right:88px;bottom:182px">Guns</button><button data-a="horn" style="right:176px;bottom:60px" class="sm">Horn</button><button data-a="pause" style="left:14px;top:14px" class="sm">II</button></div>
+<div id="fade"></div><div id="menu" hidden></div><pre id="debug" hidden></pre>
+<div id="loading"><canvas id="splash"></canvas><div class="foot"><h1>RUSTWATER</h1><div id="bar"><i></i></div><p><span id="loadlabel">Starting</span><span id="pct">0%</span></p></div></div>
+<script type="module" src="js/main.js"></script></body></html>
