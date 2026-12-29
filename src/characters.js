@@ -35,6 +35,14 @@ function sample(name, t, loop, q, h) {
   for (let j = 0; j < 3; j++) h[j] = (D[a + j] + (D[b + j] - D[a + j]) * k) / 1000; a += 3; b += 3; for (let j = 0; j < 52; j++) q[j] = (D[a + j] + (D[b + j] - D[a + j]) * k) / 32767;
 }
 const GRIP = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0));
+const GRIP_INV = new THREE.Quaternion().setFromRotationMatrix(GRIP).invert();
+/** Aiming stances: [clip, held moment in seconds, where the left hand goes on the gun (barrel +X, top +Y; none = one-handed), how far to dip a model whose barrel is not level]. */
+const AIM = {
+  pistol: ['aimPistol', .55], uzi: ['aimPistol', .55], ak47: ['aimRifle', .5, [.32, .0, -.02]], m16: ['aimRifle', .5, [.34, .05, 0]], shotgun: ['aimPump', 1.27, [.4, .03, 0]],
+  sniper: ['aimSniper', .75, [.32, .03, -.02]], flame: ['aimPump', .63, [.28, -.07, .02], -.37], rocket: ['aimRifle', .5, [.2, .0, 0]],
+};
+const DOWN = new THREE.Vector3(0, -1, 0), qs = Array.from({ length: 9 }, () => new THREE.Quaternion()), vs = Array.from({ length: 7 }, () => new THREE.Vector3()), RIGHT = new THREE.Vector3(1, 0, 0), WB = new THREE.Matrix4();
+const getQ = (a, i, q) => q.set(a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]), putQ = (a, i, q) => { a[i * 4] = q.x; a[i * 4 + 1] = q.y; a[i * 4 + 2] = q.z; a[i * 4 + 3] = q.w; };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); export { wrap };
 const G = {}, H = {}, FQ = new Float32Array(52), FH = new Float32Array(3), TQ = new THREE.Quaternion(), TE = new THREE.Euler(), pick = a => a[Math.floor(Math.random() * a.length)];
 function mix(a, b, k, o, from, to) { for (let j = from * 4; j < to * 4; j += 4) { const s = a[j] * b[j] + a[j + 1] * b[j + 1] + a[j + 2] * b[j + 2] + a[j + 3] * b[j + 3] < 0 ? -k : k, r = 1 - k; const x = a[j] * r + b[j] * s, y = a[j + 1] * r + b[j + 1] * s, z = a[j + 2] * r + b[j + 2] * s, w = a[j + 3] * r + b[j + 3] * s, l = 1 / (Math.hypot(x, y, z, w) || 1); o[j] = x * l; o[j + 1] = y * l; o[j + 2] = z * l; o[j + 3] = w * l; } }
@@ -53,7 +61,7 @@ export class Character {
   /** Put a weapon model in the right hand. The supplied models have the grip at the origin, barrel along +X, top along +Y. */
   equip(id) {
     this.weapon = id; const W = this.game.weapons, d = W?.def(id); this.twoHand = !!d?.two; const g = W?.geo(id);
-    if (g && !this.wmesh) { this.wmesh = new THREE.Mesh(g, W.mat); this.wmesh.setRotationFromMatrix(GRIP); this.hand.add(this.wmesh); } if (this.wmesh) { this.wmesh.visible = !!g; if (g) this.wmesh.geometry = g; }
+    if (g && !this.wmesh) { this.wmesh = new THREE.Mesh(g, W.mat); this.wmesh.setRotationFromMatrix(GRIP); this.hand.add(this.wmesh); } if (this.wmesh) { this.wmesh.visible = !!g; this.wmesh.position.set(0, 0, 0); if (g) this.wmesh.geometry = g; }
   }
   muzzle(o) { const m = this.game.weapons.meta[this.weapon]?.muzzle; this.mesh.updateWorldMatrix(true, true); return m && this.wmesh ? this.wmesh.localToWorld(o.set(...m)) : this.hand.localToWorld(o.set(0, -.1, 0)); }
   // ---- vehicles. Seats: 0 driver, 1 front right, 2 rear left, 3 rear right
@@ -126,7 +134,7 @@ export class Character {
     if (this.attack) return; if (this.cuffed || this.handsUp) return this.play('handsUp', { restart: false }); if (this.cower) return this.play('cower', { restart: false });
     if (!this.ground) { this.airT = (this.airT || 0) + 1; if (this.airT > 4) return this.play(this.vel.y < -9 ? 'fallAir' : 'air', { loop: this.vel.y < -9, restart: false, fade: .12 }); } else { if (this.airT > 14 && v < 2) this.gesture = 'land'; this.airT = 0; }
     if (this.gesture) { if (this.cur.n !== this.gesture) this.play(this.gesture, { loop: this.gestureLoop }); if (v > .6 || (!this.gestureLoop && this.cur.t >= clipLength(this.gesture))) this.gesture = null; else return; }
-    const rocket = this.weapon === 'rocket'; if (v < .25) return this.play(this.combat && !this.aiming ? 'guard' : rocket ? 'idleRocket' : this.twoHand ? 'idleArmed' : this.woman ? 'idleW' : this.stamina < 12 ? 'idleTired' : 'idle', { loop: true, restart: false, fade: .2 });
+    const rocket = this.weapon === 'rocket'; if (v < .25 && this.aiming && AIM[this.weapon]) return this.play(AIM[this.weapon][0], { t: AIM[this.weapon][1], rate: 0, restart: false, fade: .14 }); if (v < .25) return this.play(this.combat && !this.aiming ? 'guard' : rocket ? 'idleRocket' : this.twoHand ? 'idleArmed' : this.woman ? 'idleW' : this.stamina < 12 ? 'idleTired' : 'idle', { loop: true, restart: false, fade: .2 });
     let n, a = this.strafing ? wrap(Math.atan2(this.vel.x, this.vel.z) - this.yaw) : 0;
     if (this.strafing && Math.abs(a) > .8) n = Math.abs(a) > 2.35 ? 'back' : a > 0 ? 'left' : 'right';
     else n = v < 3.1 ? (rocket ? 'walkRocket' : G_.walk || 'walk') : v < 7.4 || rocket ? (rocket ? 'runRocket' : this.twoHand ? 'runArmed' : G_.run || 'run') : G_.sprint || 'sprint';
@@ -140,9 +148,19 @@ export class Character {
     // aiming owns the arms so the gun can follow the camera's pitch while the legs keep their clip
     this.aimW += ((this.aiming && this.state === 'foot' && !this.attack ? 1 : 0) - this.aimW) * Math.min(1, dt * 16); if (this.recoil > 0) this.recoil -= dt * 8;
     const S = (b, x, y, z) => { TQ.setFromEuler(TE.set(x, y, z)); FQ[b * 4] = TQ.x; FQ[b * 4 + 1] = TQ.y; FQ[b * 4 + 2] = TQ.z; FQ[b * 4 + 3] = TQ.w; };
-    if (this.aimW > .02 && !(this.flinch?.d)) { const q = -Math.PI / 2 - this.aimPitch - Math.max(0, this.recoil) * .3; S(0, 0, 0, 0); S(1, .03, 0, 0); S(2, -this.aimPitch * .6, 0, 0); if (this.twoHand) { S(5, q + .45, 0, -.1); S(6, -.5, 0, 0); S(3, q + .1, -.5, -.42); S(4, -.35, 0, 0); } else { S(5, q, 0, .06); S(6, 0, 0, 0); S(3, q + .1, 0, -.5); S(4, -.25, 0, 0); } mix(O, FQ, this.aimW, O, 0, 7); }
+    if (this.aimW > .02 && AIM[this.weapon] && !this.flinch?.d) { this.aimPose(O); mix(O, FQ, this.aimW, O, 1, 7); this.hand.quaternion.identity().slerp(qs[8], this.aimW); if (this.weapon === 'rocket') this.wmesh?.position.set(0, -.05, .1).applyMatrix4(GRIP).multiplyScalar(this.aimW); } else this.hand.quaternion.identity();
     if (this.state === 'drive' && this.vehicle?.T.cls === 'bike') { S(0, .5, 0, 0); S(1, .22, 0, 0); S(2, -.6, 0, 0); for (const [a, f, t, n, o, k] of [[3, 4, 7, 8, 11, 1], [5, 6, 9, 10, 12, -1]]) { S(a, -1.5, 0, k * .16); S(f, -.45, 0, 0); S(t, -1.75, 0, k * .2); S(n, 1.75, 0, 0); S(o, .1, 0, 0); } O.set(FQ); hx = hy = hz = 0; }
     for (let i = 0; i < 13; i++) B[i].quaternion.set(O[i * 4], O[i * 4 + 1], O[i * 4 + 2], O[i * 4 + 3]).normalize(); const r = this.rest[0]; B[0].position.set(r.x + hx, r.y + hy, r.z + hz); if (this.state !== 'drive' && this.state !== 'enter') this.mesh.rotation.set(0, this.yaw, 0); if (this.state !== 'down' && this.state !== 'getup') this.fall = Math.max(0, this.fall - dt * 2.4);
+  }
+  /** Upper body from the weapon's own aiming clip, tilted to the aim. The gun is then pointed exactly down the line of fire and the left hand put on it. Fills FQ[1..6] and qs[8] (hand). */
+  aimPose(O) {
+    const [clip, t, fore, dip] = AIM[this.weapon], R = this.rest, [hips, tilt, chest, armR, foreR, gun, up, low, hand] = qs, [sh, grip, to, elbow, dir, pole, tmp] = vs; sample(clip, t, false, FQ, FH); tilt.setFromAxisAngle(RIGHT, -this.aimPitch - Math.max(0, this.recoil) * .07);
+    chest.copy(tilt).multiply(getQ(FQ, 0, up)).multiply(getQ(FQ, 1, low)); putQ(FQ, 1, up.copy(getQ(O, 0, hips)).invert().multiply(chest));        // same torso heading whatever the legs are doing
+    armR.copy(chest).multiply(getQ(FQ, 5, up)); foreR.copy(armR).multiply(getQ(FQ, 6, up)); const y = -Math.sin(-this.aimPitch), z = Math.cos(this.aimPitch); gun.setFromRotationMatrix(WB.set(0, 0, -1, 0, y, z, 0, 0, z, -y, 0, 0, 0, 0, 0, 1)); if (dip) gun.multiply(up.setFromAxisAngle(tmp.set(0, 0, 1), dip));
+    hand.copy(foreR).invert().multiply(gun).multiply(GRIP_INV); if (!fore) return;
+    grip.copy(R[5]).applyQuaternion(chest).add(tmp.copy(R[6]).applyQuaternion(armR)).add(tmp.copy(this.hand.position).applyQuaternion(foreR)); sh.copy(R[3]).applyQuaternion(chest); to.set(...fore).applyQuaternion(gun).add(grip).sub(sh);
+    const a = R[4].length(), b = .3, l = Math.min(a + b - .005, to.length()), k = (a * a - b * b + l * l) / (2 * l); dir.copy(to).normalize(); pole.set(.55, -1, 0).addScaledVector(dir, -pole.dot(dir)).normalize(); elbow.copy(dir).multiplyScalar(k).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - k * k)));
+    up.setFromUnitVectors(tmp.copy(R[4]).normalize(), pole.copy(elbow).normalize()); low.setFromUnitVectors(DOWN, to.setLength(l).sub(elbow).normalize()); putQ(FQ, 4, hips.copy(up).invert().multiply(low)); putQ(FQ, 3, hips.copy(chest).invert().multiply(up));
   }
   shadow() { if (this.state !== 'drive' && this.mesh.visible) this.game.fx.shadow(this.pos.x, this.groundY, this.pos.z, .95 + this.fall * .5, .95 + this.fall * .9, this.yaw); }
   face(yaw, dt, rate = 12) { this.yaw = wrap(this.yaw + wrap(yaw - this.yaw) * (1 - Math.exp(-rate * dt))); }
