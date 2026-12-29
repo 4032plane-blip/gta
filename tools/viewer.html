@@ -1,0 +1,8 @@
+<!doctype html><title>map viewer</title><style>body{margin:0}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import {World} from '../src/world.js';
+const r=new THREE.WebGLRenderer({antialias:false});r.setSize(innerWidth,innerHeight);document.body.append(r.domElement);const s=new THREE.Scene(),c=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.3,3000);
+const t0=performance.now();const w=await new World(r,s).load(()=>{},{original:location.search.includes('original')});w.loadMs=performance.now()-t0;window.w=w;window.THREE=THREE;
+window.shot=(px,py,pz,lx,ly,lz,h=11,glb=true)=>{const k=glb?w.S:1;w.clock=h*60;w.applyTime();c.position.set(px*k,py*k,pz*k);c.lookAt(lx*k,ly*k,lz*k);c.updateMatrixWorld();w._cullT=0;w.update(.001,c);r.render(s,c);return {...r.info.render,mem:r.info.memory,load:w.loadMs,stats:w.stats}};window.ready=1;
+</script>

@@ -1,0 +1,20 @@
+{
+  "name": "port-verity",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Original open-world crime-action game engine (Three.js, no build step)",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "optimize-map": "node --max-old-space-size=8192 tools/optimize-map.mjs",
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.0.0",
+    "@gltf-transform/extensions": "^4.0.0",
+    "@gltf-transform/functions": "^4.0.0",
+    "draco3dgltf": "^1.5.7",
+    "sharp": "*",
+    "three": "^0.188.0"
+  }
+}
