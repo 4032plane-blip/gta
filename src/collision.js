@@ -115,7 +115,8 @@ export class CollisionWorld {
     return best;
   }
   /** Push a sphere out of walls. p:{x,y,z} is moved in place; returns penetration depth and the summed normal in out. */
-  sphere(p, r, out) {
+  /** Pushes a sphere out of walls. Contacts below `low` are ignored: kerbs and seams the wheels simply roll over. */
+  sphere(p, r, out, low = -1e9) {
     out.nx = out.nz = 0; let deep = 0; const q = CP;
     for (let pass = 0; pass < 2; pass++) {
       let moved = false;
@@ -127,7 +128,7 @@ export class CollisionWorld {
           for (let i = c.start[g], e = c.start[g + 1]; i < e; i++) {
             const id = c.list[i], n = id * 3, ny = c.nor[n + 1]; if (ny > FLOOR_NY || ny < -FLOOR_NY) continue;
             const o = id * 9, pd = (p.x - t[o]) * c.nor[n] + (p.y - t[o + 1]) * ny + (p.z - t[o + 2]) * c.nor[n + 2]; if (pd > r || pd < -r) continue;
-            closest(p, t, o, q); let dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z; const d2 = dx * dx + dy * dy + dz * dz; if (d2 >= r * r) continue;
+            closest(p, t, o, q); if (q.y < low) continue; let dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z; const d2 = dx * dx + dy * dy + dz * dz; if (d2 >= r * r) continue;
             let l = Math.hypot(dx, dz);
             if (l < 1e-4) { const s = pd < 0 ? -1 : 1; dx = c.nor[n] * s; dz = c.nor[n + 2] * s; l = Math.hypot(dx, dz) || 1; }
             const push = Math.sqrt(Math.max(0, r * r - dy * dy)) - Math.hypot(p.x - q.x, p.z - q.z); if (push <= 0) continue;

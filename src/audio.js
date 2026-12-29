@@ -42,6 +42,7 @@ export class Audio {
   spray() { const q = this.place(null); if (q) this.burst(q, { f: 4000, f1: 3200, t: 1.3, v: .22, type: 'highpass', a: .1 }); }
   check() { const q = this.place(null); if (q) this.tone(q, { f: 880, f1: 1320, t: .16, v: .18, type: 'triangle' }); }
   phone(p) { const q = this.place(p, 40, 'phone', 2.6); if (q) for (let i = 0; i < 8; i++) this.tone(q, { f: i % 2 ? 1200 : 1000, t: .05, v: .1, at: i * .055, type: 'square' }); }
+  bell(p) { const q = this.place(p, 70, 'bell', .42); if (q) { this.tone(q, { f: 1250, t: .35, v: .12 }); this.tone(q, { f: 2510, t: .2, v: .05 }); } }
   jingle(ok) { const q = this.place(null); if (q) (ok ? [392, 523, 659, 784, 1046] : [392, 370, 311, 233]).forEach((f, i) => { this.tone(q, { f, t: .42, v: .2, at: i * .15, type: 'sawtooth' }); this.tone(q, { f: f / 2, t: .42, v: .15, at: i * .15, type: 'triangle' }); }); }
   rumble(p, v) { this.rumV = Math.max(this.rumV || 0, (this.place(p, 90)?.v || 0) * Math.min(1, v / 8)); }
   gush(p) { this.gushV = Math.max(this.gushV || 0, this.place(p, 50)?.v || 0); }

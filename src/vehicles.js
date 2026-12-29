@@ -101,7 +101,7 @@ export class Vehicle {
     const steps = Math.min(5, Math.max(1, Math.ceil(this.speed * dt / .55))), h = dt / steps; let hit = 0;
     for (let s = 0; s < steps; s++) {
       p.x += v.x * h; p.z += v.z * h; this.yaw += this.yawV * h; const S = Math.sin(this.yaw), C = Math.cos(this.yaw), r = Math.min(hw, 1.15), reach = L - r;
-      for (const o of T.len > 6 ? [reach, reach / 3, -reach / 3, -reach] : [reach, 0, -reach]) { G.x = p.x + S * o; G.y = p.y + Math.sin(this.pitch) * o + r * .5 + .5; G.z = p.z + C * o; const d = w.col.sphere(G, r, H); if (!d) continue; p.x += H.nx * d; p.z += H.nz * d; const vn = v.x * H.nx + v.z * H.nz; if (vn < 0) { hit = Math.max(hit, -vn); v.x -= H.nx * vn * 1.22; v.z -= H.nz * vn * 1.22; const t = v.x * -H.nz + v.z * H.nx; v.x -= -H.nz * t * .03; v.z -= H.nx * t * .03; this.yawV += (C * H.nx - S * H.nz) * o * -vn * .045; } }
+      for (const o of T.len > 6 ? [reach, reach / 3, -reach / 3, -reach] : [reach, 0, -reach]) { G.x = p.x + S * o; G.y = p.y + Math.sin(this.pitch) * o + r * .5 + .5; G.z = p.z + C * o; const d = w.col.sphere(G, r, H, p.y + Math.sin(this.pitch) * o + .45); if (!d) continue; p.x += H.nx * d; p.z += H.nz * d; const vn = v.x * H.nx + v.z * H.nz; if (vn < 0) { hit = Math.max(hit, -vn); v.x -= H.nx * vn * 1.22; v.z -= H.nz * vn * 1.22; const t = v.x * -H.nz + v.z * H.nx, fr = Math.sign(t) * Math.min(Math.abs(t), -vn * .28); v.x -= -H.nz * fr; v.z -= H.nx * fr; this.yawV += (C * H.nx - S * H.nz) * o * -vn * .045; } }
     }
     p.y += v.y * dt; if (minG > -1e8 && p.y < minG - .2) { p.y = minG - .2; if (v.y < 0) { if (v.y < -9) this.damage((-v.y - 9) * 22, null); v.y *= -.15; } }
     if (!on) { this.pitchV -= .25 * dt; } this.pitch += this.pitchV * dt; this.roll += this.rollV * dt; this.pitch = Math.max(-.9, Math.min(.9, this.pitch)); this.roll = Math.max(-.7, Math.min(.7, this.roll)); if (!on) this.roll *= Math.exp(-.5 * dt);
@@ -131,7 +131,7 @@ export class Vehicles {
   constructor(game) {
     this.game = game; this.list = []; this.pool = new Map(); this.wheels = {}; for (const k in wheelGeo) { const w = this.wheels[k] = new THREE.InstancedMesh(wheelGeo[k], paint('#ffffff'), k === 'alloy' ? 200 : 40); w.frustumCulled = false; w.count = 0; game.scene.add(w); }
   }
-  spawn(key, x, y, z, yaw, color) { const a = this.pool.get(key), v = a?.length ? a.pop().reset(color) : new Vehicle(this.game, key); if (color) v.setColor(color); v.sunk = v.gone = v.proof = false; v.place(x, y, z, yaw); this.game.scene.add(v.root); this.list.push(v); return v; }
+  spawn(key, x, y, z, yaw, color) { const a = this.pool.get(key), v = a?.length ? a.pop().reset(color) : new Vehicle(this.game, key); if (color) v.setColor(color); v.sunk = v.gone = v.proof = v.parked = v.persist = v.block = v.locked = v.mine = false; v.rt = v.goalP = null; v.place(x, y, z, yaw); this.game.scene.add(v.root); this.list.push(v); return v; }
   remove(v) { const i = this.list.indexOf(v); if (i < 0) return; this.list.splice(i, 1); this.game.scene.remove(v.root); for (const o of [v.driver, ...v.passengers]) if (o && !o.isPlayer) o.gone = true; v.driver = null; v.passengers = []; v.ai = null; const a = this.pool.get(v.key) || this.pool.set(v.key, []).get(v.key); if (a.length < 6) a.push(v); }
   nearest(x, z, r, test) { let b = null, d = r; for (const v of this.list) { const q = Math.hypot(v.pos.x - x, v.pos.z - z); if (q < d && (!test || test(v))) { d = q; b = v; } } return b; }
   update(dt) {

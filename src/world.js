@@ -32,8 +32,8 @@ export const WORLD = {
     { name: 'Highvale', island: true, x0: -1000, x1: -180, z0: -1430, z1: -100 },
   ],
   RESPRAY: [{ x: 372, z: -480 }, { x: 122, z: -690 }, { x: -640, z: -745 }],      // [glb] Quick Coat garages
-  // [glb] boxes [x0,y0,z0,x1,y1,z1]; triangles that lie wholly inside are dropped. This one is the 'closed to traffic' barricade on the eastern bridge.
-  REMOVE: [[419.3, -5.84, -346.3, 420.15, -3.2, -325.3]],
+  // [glb] boxes [x0,y0,z0,x1,y1,z1]; triangles that lie wholly inside are dropped. The 'closed to traffic' barricade on the eastern bridge and the airfield's gate boom.
+  REMOVE: [[419.3, -5.84, -346.3, 420.15, -3.2, -325.3], [-606.95, -7.3, -600.4, -605.75, -6.85, -594]],
   // [glb] Section of deck between the towers of the western bridge that lifts for ships.
   LIFT_BRIDGE: { x0: -269.6, x1: -221.7, z0: -512, z1: -467, y0: 6.2, y1: 43, rise: 13, period: 150, open: 30, warn: 7 },
 };

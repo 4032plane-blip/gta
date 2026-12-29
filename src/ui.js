@@ -27,7 +27,7 @@ export class UI {
   big(h, p = '', bad, ms = 4200) { const b = $('#big'); b.children[0].textContent = h; b.children[1].textContent = p; b.classList.toggle('bad', !!bad); b.style.opacity = 1; clearTimeout(this.timers.big); this.timers.big = setTimeout(() => { b.style.opacity = 0; }, ms); }
   fade(o, t = .5) { const f = $('#fade'); f.style.transitionDuration = t + 's'; f.style.opacity = o; }
   pain(n) { this.painA = Math.min(1, (this.painA || 0) + n * .03 + .15); }
-  subtitle(who, t) { $('#cine').classList.toggle('on', t !== null); if (t !== null) { const s = $('#sub'); s.innerHTML = ''; if (who) { const b = document.createElement('b'); b.textContent = who + ': '; s.append(b); } s.append(t); } }
+  subtitle(who, t) { $('#cine').classList.toggle('on', t !== null); $('#hud').classList.toggle('cut', t !== null); if (t !== null) { const s = $('#sub'); s.innerHTML = ''; if (who) { const b = document.createElement('b'); b.textContent = who + ': '; s.append(b); } s.append(t); } }
 
   /** Weapon pictures are rendered once from the real models. */
   makeIcons(renderer) {

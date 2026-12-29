@@ -2,11 +2,11 @@
 export class NavGraph {
   constructor(json, scale = 1) {
     const S = scale; this.nodes = json.nodes.map(([x, y, z, w], id) => ({ id, x: x * S, y: y * S, z: z * S, w: w * S, links: [] })); this.edges = [];
-    for (const [a, b, walk] of json.edges) {
+    for (const [a, b, walk, laneF, laneB] of json.edges) {                                                    // lane offsets are optional, measured by tools/check-nav.cjs
       const A = this.nodes[a], B = this.nodes[b], dx = B.x - A.x, dz = B.z - A.z, len = Math.hypot(dx, dz) || .01, e = this.edges.length;
       this.edges.push({ a, b, len, walk, w: Math.min(A.w, B.w) });
-      A.links.push({ to: b, edge: e, len, dx: dx / len, dz: dz / len, walk });                                   // walk bit 1 = pavement on the right
-      B.links.push({ to: a, edge: e, len, dx: -dx / len, dz: -dz / len, walk: ((walk & 1) << 1) | (walk >> 1) });
+      A.links.push({ to: b, edge: e, len, dx: dx / len, dz: dz / len, walk, lane: laneF && laneF * S });                                   // walk bit 1 = pavement on the right
+      B.links.push({ to: a, edge: e, len, dx: -dx / len, dz: -dz / len, walk: ((walk & 1) << 1) | (walk >> 1), lane: laneB && laneB * S });
     }
     this.G = 60; this.grid = new Map();
     this.edges.forEach((e, i) => { const A = this.nodes[e.a], B = this.nodes[e.b], k = this.k((A.x + B.x) / 2, (A.z + B.z) / 2); (this.grid.get(k) || this.grid.set(k, []).get(k)).push(i); });

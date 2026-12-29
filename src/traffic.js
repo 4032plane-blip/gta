@@ -17,7 +17,7 @@ export class Route {
       if (!k) { const w = o.map(z => .15 + Math.max(0, z.dx * last.link.dx + z.dz * last.link.dz) * 1.4), t = w.reduce((a, b) => a + b, 0); let r = R() * t; k = o[o.length - 1]; for (let i = 0; i < o.length; i++) if ((r -= w[i]) < 0) { k = o[i]; break; } }
       this.q.push({ from: n.id, link: k }); l += k.len; if (this.q.length > 14) break; }
   }
-  lane(from, link) { return Math.min(4.4, Math.max(1.6, Math.min(this.nav.nodes[from].w, this.nav.nodes[link.to].w) * .22)); }
+  lane(from, link) { return link.lane || Math.min(4.4, Math.max(1.6, Math.min(this.nav.nodes[from].w, this.nav.nodes[link.to].w) * .22)); }
   /** Point d metres ahead in the right-hand lane. */
   at(d, out) { let s = this.s + d; for (let i = 0; i < this.q.length; i++) { const { from, link } = this.q[i]; if (s <= link.len || i === this.q.length - 1) { const A = this.nav.nodes[from], B = this.nav.nodes[link.to], o = this.lane(from, link), t = Math.max(0, Math.min(1, s / link.len)); out.x = A.x + link.dx * s - link.dz * o; out.z = A.z + link.dz * s + link.dx * o; out.y = A.y + (B.y - A.y) * t; out.dx = link.dx; out.dz = link.dz; return out; } s -= link.len; } return out; }
   sync(p) { for (let g = 0; g < 4; g++) { const { from, link } = this.q[0], A = this.nav.nodes[from]; this.s = (p.x - A.x) * link.dx + (p.z - A.z) * link.dz; if (this.s > link.len && this.q.length > 1) this.q.shift(); else break; } if (this.s < -12) this.s = -12; }
@@ -87,7 +87,7 @@ export class Traffic {
   }
   driver(v, look) { const p = this.addPed(look, v.pos.x, v.pos.y, v.pos.z, v.yaw); p.sit(v, 0); return p; }
   spawnParked(near) {
-    const n = this.ring(near); if (!n) return; const e = this.nav.edges[n.edge]; if (e.len < 22 || n.t < .2 || n.t > .8 || n.w < 8 || !e.walk) return; const s = e.walk === 3 ? (R() < .5 ? 1 : -1) : e.walk === 1 ? 1 : -1, o = n.w / 2 - 1.15, x = n.x - n.dz * o * s, z = n.z + n.dx * o * s; if (!this.free(x, z, 7)) return; const g = this.game.world.groundAt(x, n.y + 1, z, 1.5, 3); if (!g) return;
+    const n = this.ring(near); if (!n) return; const e = this.nav.edges[n.edge]; if (e.len < 22 || n.t < .2 || n.t > .8 || n.w < 8 || !e.walk) return; const s = e.walk === 3 ? (R() < .5 ? 1 : -1) : e.walk === 1 ? 1 : -1, lane = Math.min(4.4, Math.max(1.6, n.w * .22)), o = Math.max(n.w / 2 - 1.15, lane + 3); if (o > n.w / 2 + .7) return; const x = n.x - n.dz * o * s, z = n.z + n.dx * o * s; if (!this.free(x, z, 7)) return; const g = this.game.world.groundAt(x, n.y + 1, z, 1.5, 3); if (!g) return;
     let k; do k = randomType(); while (['medic', 'ladder'].includes(k)); const v = this.game.vehicles.spawn(k, x, g.y, z, Math.atan2(n.dx * s, n.dz * s)); v.locked = R() < .5; v.parked = true; return v;
   }
   spawnPed(near) { const n = this.ring(near); if (!n) return; const e = this.nav.edges[n.edge]; if (!e.walk) return; const s = e.walk === 3 ? (R() < .5 ? 1 : -1) : e.walk === 1 ? 1 : -1, o = n.w / 2 + 2.2, x = n.x - n.dz * o * s, z = n.z + n.dx * o * s, g = this.game.world.groundAt(x, n.y + 1, z, 1.2, 2.5); if (!g || !this.game.world.clear(n.x, n.y + 1.2, n.z, x, g.y + 1.2, z)) return; const p = this.addPed(null, x, g.y, z, Math.atan2(n.dx, n.dz)); if (near && Math.hypot(x - this.game.focus.x, z - this.game.focus.z) < 5) this.dropPed(this.peds.length - 1); return p; }

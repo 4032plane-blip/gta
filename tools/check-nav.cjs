@@ -1,0 +1,23 @@
+#!/usr/bin/env node
+// check-nav.cjs [url]  Drives a probe down both lanes of every street against the real collision mesh, then rewrites assets/nav.json:
+// lanes blocked by a median move outwards, streets no car can get through are dropped. Needs tools/serve.mjs running and Playwright.
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), file = path.join(__dirname, '../assets/nav.json');
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage(); await p.goto((process.argv[2] || 'http://localhost:8080') + '/index.html?test=1'); await p.waitForFunction(() => window.game?.state === 'play', null, { timeout: 120000 });
+  const r = await p.evaluate(() => {
+    const w = game.world, nav = w.nav, S = w.S;
+    const probe = (A, B, e, off) => { const dx = (B.x - A.x) / e.len, dz = (B.z - A.z) / e.len, n = Math.max(1, Math.ceil(e.len / 3)); let py = null, px, pz; for (let k = 0; k <= n; k++) { const t = k / n, x = A.x + dx * e.len * t - dz * off, z = A.z + dz * e.len * t + dx * off, g = w.groundAt(x, (py ?? A.y) + (py === null ? 1 : 1.2), z, py === null ? 1.5 : .5, 4, {}); if (!g) { if (k > 0 && k < n) return false; continue; } if (py !== null) { if (g.y - py > 1.1 || !w.clear(px, py + 1.1, pz, x, g.y + 1.1, z) || !w.clear(px, py + 1.55, pz, x, g.y + 1.55, z)) return false; const sx = -dz * .9, sz = dx * .9; if (!w.clear(px + sx, py + 1.1, pz + sz, x + sx, g.y + 1.1, z + sz) || !w.clear(px - sx, py + 1.1, pz - sz, x - sx, g.y + 1.1, z - sz)) return false; } py = g.y; px = x; pz = z; } return py !== null && Math.abs(py - B.y) < 3.2; };
+    const lane = (A, B, e) => { const W = Math.min(A.w, B.w), d = Math.min(4.4, Math.max(1.6, W * .22)); for (const o of [d, W * .22, W * .27, W * .32, d * .6, W * .16, .8]) if (o < W * .45 && probe(A, B, e, o)) return o === d ? 0 : +(o / S).toFixed(2); return null; };
+    // dead ends that face each other across a gap (decks passing over a street, mostly) are joined when a car can really drive it
+    const lanes = nav.edges.map(e => { const A = nav.nodes[e.a], B = nav.nodes[e.b]; return [lane(A, B, e), lane(B, A, e)]; });
+    const out = nav.nodes.map(() => []); nav.edges.forEach((e, i) => { if (lanes[i][0] === null && lanes[i][1] === null) return; const A = nav.nodes[e.a], B = nav.nodes[e.b], x = (B.x - A.x) / e.len, z = (B.z - A.z) / e.len; out[e.a].push([x, z]); out[e.b].push([-x, -z]); });
+    const join = [], ends = nav.nodes.filter(n => out[n.id].length === 1); for (const A of ends) for (const B of ends) { if (A.id >= B.id) continue; const dx = B.x - A.x, dz = B.z - A.z, len = Math.hypot(dx, dz); if (len > 65 * S || len < 1 || Math.abs(A.y - B.y) > 5 * S) continue; const [a] = out[A.id], [b] = out[B.id]; if ((-a[0] * dx - a[1] * dz) / len < .85 || (b[0] * dx + b[1] * dz) / len < .85) continue; if (probe(A, B, { len }, .8) || probe(A, B, { len }, -.8)) join.push([A.id, B.id, 0, Math.abs(a[0] * dz - a[1] * dx) + Math.abs(b[0] * dz - b[1] * dx)]); }
+    const used = new Set(), best = join.sort((p, q) => p[3] - q[3]).filter(([a, b]) => !used.has(a) && !used.has(b) && used.add(a) && used.add(b)).map(p => p.slice(0, 3));
+    return { join: best, lanes };
+  }); await b.close();
+  const j = JSON.parse(fs.readFileSync(file)); let moved = 0; const parts = E => { const f = j.nodes.map((_, i) => i), g = i => f[i] === i ? i : (f[i] = g(f[i])); for (const [a, b] of E) f[g(a)] = g(b); const c = {}; for (const [a] of E) { const k = g(a); c[k] = (c[k] || 0) + 1; } return { g, sizes: Object.values(c).sort((a, b) => b - a), c }; };
+  const kept = [], cut = []; for (const e of r.join) { kept.push(e); console.log('joined', j.nodes[e[0]].map(Math.round), j.nodes[e[1]].map(Math.round)); } j.edges.forEach((e, i) => { const [f, k] = r.lanes[i], q = e.slice(0, 3); if (f === null && k === null) { cut.push(q); return; } if (f || k) { q.push(f || 0, k || 0); moved++; } kept.push(q); }); console.log('before', parts(j.edges).sizes.slice(0, 6), 'after', parts(kept).sizes.slice(0, 6));
+  // put back any street that is the only link to a sizeable area
+  for (const e of cut) { const P = parts(kept), a = P.g(e[0]), b = P.g(e[1]); if (a !== b && (P.c[a] || 0) > 12 && (P.c[b] || 0) > 12) { kept.push(e); console.log('kept as only link', j.nodes[e[0]].map(Math.round), j.nodes[e[1]].map(Math.round)); } }
+  const P = parts(kept), main = Object.entries(P.c).sort((a, b) => b[1] - a[1])[0][0]; j.edges = kept.filter(e => String(P.g(e[0])) === main); console.log({ streets: r.lanes.length, lanesMoved: moved, blocked: cut.length, left: j.edges.length }); fs.writeFileSync(file, JSON.stringify(j));
+})();
