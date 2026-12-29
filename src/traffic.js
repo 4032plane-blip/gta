@@ -74,7 +74,7 @@ export class Traffic {
   addPed(look, x, y, z, yaw = 0) { const p = (this.pool.pop() || new Ped(this.game, look || randomCivilian())).reset(look || randomCivilian()).setup(); p.leg = p.mission = null; p.surrender = 0; p.fireproof = p.cop = false; p.pos.set(x, y, z); p.groundY = y; p.yaw = yaw; this.game.scene.add(p.mesh); this.peds.push(p); return p; }
   dropPed(i) { const p = this.peds[i]; this.peds.splice(i, 1); this.game.scene.remove(p.mesh); if (this.pool.length < 20) this.pool.push(p); }
   /** Something loud happened: people run, drivers panic. */
-  alarm(pos, r, by) { for (const p of this.peds) if (!p.dead && p !== by && !p.mission && p.brain !== 'script' && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < r) p.scare(by?.pos ? by : { pos }, 8 + R() * 5); for (const v of this.game.vehicles.list) if (v.ai?.route && !v.ai.chase && Math.hypot(v.pos.x - pos.x, v.pos.z - pos.z) < r * .8) v.ai.panic = 7 + R() * 5; }
+  alarm(pos, r, by) { for (const p of this.peds) if (!p.dead && p !== by && !p.mission && p.brain !== 'script' && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < r) p.scare(by?.pos ? by : { pos }, 8 + R() * 5); for (const v of this.game.vehicles.list) if (v.ai?.cruise && Math.hypot(v.pos.x - pos.x, v.pos.z - pos.z) < r * .8) v.ai.panic = 7 + R() * 5; }
 
   // ---------------------------------------------------------------- spawning
   /** A street position in the ring around the player, preferring what the camera can't see. */
@@ -93,7 +93,7 @@ export class Traffic {
   spawnPed(near) { const n = this.ring(near); if (!n) return; const e = this.nav.edges[n.edge]; if (!e.walk) return; const s = e.walk === 3 ? (R() < .5 ? 1 : -1) : e.walk === 1 ? 1 : -1, o = n.w / 2 + 2.2, x = n.x - n.dz * o * s, z = n.z + n.dx * o * s, g = this.game.world.groundAt(x, n.y + 1, z, 1.2, 2.5); if (!g || !this.game.world.clear(n.x, n.y + 1.2, n.z, x, g.y + 1.2, z)) return; const p = this.addPed(null, x, g.y, z, Math.atan2(n.dx, n.dz)); if (near && Math.hypot(x - this.game.focus.x, z - this.game.focus.z) < 5) this.dropPed(this.peds.length - 1); return p; }
   populate() { for (let i = 0; i < 90; i++) { this.fill(true); } }
   fill(near) {
-    const g = this.game, night = g.world.clock < 330 || g.world.clock > 1380 ? .5 : 1, k = this.density * night; let cars = 0, parked = 0, peds = 0; for (const v of g.vehicles.list) if (v.ai?.route && !v.ai.chase) cars++; else if (v.parked && !v.driver) parked++; for (const p of this.peds) if (p.state !== 'drive' && !p.mission) peds++;
+    const g = this.game, night = g.world.clock < 330 || g.world.clock > 1380 ? .5 : 1, k = this.density * night; let cars = 0, parked = 0, peds = 0; for (const v of g.vehicles.list) if (v.ai?.cruise) cars++; else if (v.parked && !v.driver) parked++; for (const p of this.peds) if (p.state !== 'drive' && !p.mission) peds++;
     if (cars < CFG.MAX_TRAFFIC * k) this.spawnCar(near); if (parked < CFG.MAX_PARKED * this.density) this.spawnParked(near); if (peds < CFG.MAX_PEDS * k) this.spawnPed(near);
   }
 
@@ -101,7 +101,7 @@ export class Traffic {
   update(dt) {
     const g = this.game, c = g.focus; if ((this.t -= dt) < 0) { this.t = .12; this.fill(false); }
     for (const v of g.vehicles.list) {
-      if (v.ai?.route && !v.ai.chase && v.driver && !v.dead) this.drive(v, dt); else if (!v.driver && !v.dead) { v.throttle = 0; v.brake = 0; v.steer *= .95; }
+      if (v.ai?.route && v.ai.cruise && v.driver && !v.dead) this.drive(v, dt); else if (!v.driver && !v.dead) { v.throttle = 0; v.brake = 0; v.steer *= .95; }
       const d = Math.hypot(v.pos.x - c.x, v.pos.z - c.z); if (!v.persist && v !== g.player.vehicle && (d > CFG.DESPAWN || (v.deadT > 25 && d > 40) || (v.ai?.block > 25 && d > 60 && !this.visible(v.pos.x, v.pos.y, v.pos.z)))) v.gone = true;
     }
     for (let i = this.peds.length - 1; i >= 0; i--) { const p = this.peds[i]; p.update(dt); const d = Math.hypot(p.pos.x - c.x, p.pos.z - c.z); if (p.gone || (!p.mission && (d > CFG.DESPAWN || (p.dead && p.corpseT > 25 && d > 25) || (p.dead && p.corpseT > 60))) && p.state !== 'drive' && p.state !== 'enter') this.dropPed(i); }

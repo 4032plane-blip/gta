@@ -32,6 +32,8 @@ export const WORLD = {
     { name: 'Highvale', island: true, x0: -1000, x1: -180, z0: -1430, z1: -100 },
   ],
   RESPRAY: [{ x: 372, z: -480 }, { x: 122, z: -690 }, { x: -640, z: -745 }],      // [glb] Quick Coat garages
+  // [glb] boxes [x0,y0,z0,x1,y1,z1]; triangles that lie wholly inside are dropped. This one is the 'closed to traffic' barricade on the eastern bridge.
+  REMOVE: [[419.3, -5.84, -346.3, 420.15, -3.2, -325.3]],
   // [glb] Section of deck between the towers of the western bridge that lifts for ships.
   LIFT_BRIDGE: { x0: -269.6, x1: -221.7, z0: -512, z1: -467, y0: 6.2, y1: 43, rise: 13, period: 150, open: 30, warn: 7 },
 };
@@ -160,7 +162,9 @@ export class World {
     const buf = new Int16Array(n * 4);
     for (let i = 0; i < n; i++) { buf[i * 4] = Math.round((W[i * 3] - ox) / q); buf[i * 4 + 1] = Math.round((W[i * 3 + 1] - oy) / q); buf[i * 4 + 2] = Math.round((W[i * 3 + 2] - oz) / q); buf[i * 4 + 3] = lay ? lay.getX(i) : 0; }
     // LOD: triangles larger than ~4 m^2 first; far cells draw only that prefix
-    const ix = geo.index.array, nt = ix.length / 3, out = n > 65535 ? new Uint32Array(ix.length) : new Uint16Array(ix.length); let head = 0, tail = ix.length;
+    let ix = geo.index.array; const cut = this.isOriginal ? [] : WORLD.REMOVE.filter(b => b[0] * S < x1 && b[3] * S > x0 && b[2] * S < z1 && b[5] * S > z0);
+    if (cut.length) ix = ix.filter((_, i) => { const t = i - i % 3; return !cut.some(b => [0, 1, 2].every(k => { const v = ix[t + k] * 3; return W[v] > b[0] * S && W[v] < b[3] * S && W[v + 1] > b[1] * S && W[v + 1] < b[4] * S && W[v + 2] > b[2] * S && W[v + 2] < b[5] * S; })); });
+    const nt = ix.length / 3, out = n > 65535 ? new Uint32Array(ix.length) : new Uint16Array(ix.length); let head = 0, tail = ix.length;
     for (let t = 0; t < nt; t++) {
       const a = ix[t * 3] * 3, b = ix[t * 3 + 1] * 3, c = ix[t * 3 + 2] * 3, ux = W[b] - W[a], uy = W[b + 1] - W[a + 1], uz = W[b + 2] - W[a + 2], vx = W[c] - W[a], vy = W[c + 1] - W[a + 1], vz = W[c + 2] - W[a + 2];
       const ar = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; let o; if (ar > 4) { o = head; head += 3; } else o = tail -= 3; out[o] = ix[t * 3]; out[o + 1] = ix[t * 3 + 1]; out[o + 2] = ix[t * 3 + 2];

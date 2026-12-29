@@ -6,7 +6,7 @@ export const WEAPONS = {
   bat: { name: 'Baseball Bat', slot: 1, melee: true, dmg: 40, range: 1.95 },
   pistol: { name: 'Pistol', slot: 2, dmg: 26, rate: .26, mag: 12, range: 80, spread: .012, kick: .7, reload: 1.1, box: 36, auto: false },
   uzi: { name: 'Uzi', slot: 3, dmg: 15, rate: .075, mag: 30, range: 60, spread: .038, kick: .4, reload: 1.3, box: 90, auto: true },
-  shotgun: { name: 'Shotgun', slot: 4, dmg: 15, pellets: 9, rate: .85, mag: 8, range: 32, spread: .075, kick: 1.4, reload: 1.9, box: 16, two: true },
+  shotgun: { name: 'Shotgun', slot: 4, dmg: 19, pellets: 9, rate: .85, mag: 8, range: 36, spread: .05, kick: 1.4, reload: 1.9, box: 16, two: true },
   ak47: { name: 'AK-47', slot: 5, dmg: 29, rate: .11, mag: 30, range: 110, spread: .02, kick: .55, reload: 1.7, box: 60, auto: true, two: true },
   m16: { name: 'M16', slot: 6, dmg: 25, rate: .07, mag: 40, range: 130, spread: .015, kick: .4, reload: 1.7, box: 80, auto: true, two: true },
   sniper: { name: 'Sniper Rifle', slot: 7, dmg: 130, rate: 1.2, mag: 5, range: 400, spread: .0005, kick: 1.6, reload: 2, box: 10, two: true, scope: true },

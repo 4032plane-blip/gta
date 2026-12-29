@@ -9,7 +9,7 @@ const HEAT = { shoot: 3, assault: 6, jack: 12, hitPed: 10, kill: 20, fire: 18, h
 export const STARS = [0, 15, 55, 130, 240, 370, 520];
 /** cars = how many pursue, mix = weighted vehicle types, gun = officers shoot on sight, skill = driving and aim */
 const LEVEL = [null, { cars: 1, mix: ['patrol'], gun: false, skill: .7 }, { cars: 2, mix: ['patrol'], gun: true, skill: .8 }, { cars: 3, mix: ['patrol'], gun: true, skill: 1 },
-  { cars: 4, mix: ['tacvan', 'tacvan', 'patrol'], gun: true, skill: 1.05 }, { cars: 4, mix: ['bureau', 'bureau', 'bureau', 'tacvan'], gun: true, skill: 1.2 }, { cars: 5, mix: ['troop', 'tank', 'troop', 'bureau'], gun: true, skill: 1.2 }];
+  { cars: 4, mix: ['tacvan', 'tacvan', 'patrol'], gun: true, skill: 1.05 }, { cars: 4, mix: ['bureau', 'bureau', 'bureau', 'tacvan'], gun: true, skill: 1.2 }, { cars: 5, mix: ['troop', 'tank', 'bureau', 'bureau'], gun: true, skill: 1.2 }];
 const CREW = { patrol: ['cop', 2], tacvan: ['tac', 4], bureau: ['agent', 4], troop: ['soldier', 4], tank: ['soldier', 1] }, KIT = { cop: ['pistol', 100, 0], tac: ['m16', 100, 70], agent: ['uzi', 110, 50], soldier: ['m16', 130, 90] };
 
 export class Cop extends Ped {
@@ -81,14 +81,15 @@ export class Police {
   seen() { this.unseen = 0; }
   collar(dt) { const p = this.game.player; if (p.dead || this.stars >= 4) return; if (p.vehicle ? p.vehicle.speed < 1.5 : p.speed < 2 || p.state === 'down') { this.collarT += dt; this.collarF = .25; } }
   arrest() { this.collarT = 0; this.game.busted(); }
-  reset() { this.set(0); for (const c of this.cops) this.game.scene.remove(c.mesh); this.pool.push(...this.cops); this.cops = []; this.heli?.remove(); this.heli = null; for (const s of this.spikes) this.game.scene.remove(s.m); this.spikes = []; for (const v of [...this.game.vehicles.list]) if (v.ai?.chase) this.game.vehicles.remove(v); this.unseen = 0; this.game.player.shotAtCop = 0; }
+  reset() { this.set(0); for (const c of this.cops) this.game.scene.remove(c.mesh); this.pool.push(...this.cops); this.cops = []; this.heli?.remove(); this.heli = null; for (const s of this.spikes) this.game.scene.remove(s.m); this.spikes = []; for (const v of [...this.game.vehicles.list]) if (v.ai?.chase) this.game.vehicles.remove(v); this.unseen = 0; this.heliT = 5; this.game.player.shotAtCop = 0; }
 
   // ------------------------------------------------------------ units
   addCop(look, x, y, z) { const c = (this.pool.pop() || new Cop(this.game, look)).reset(look).setup(); c.leg = null; c.mission = c.riding = false; c.track = null; c.pos.set(x, y, z); c.groundY = y; this.game.scene.add(c.mesh); this.cops.push(c); return c; }
   chaser(v) { return { chase: true, t: 0, still: 0, rev: 0, route: null, shot: 3, tactic: R() < .5 ? 1 : -1 }; }
   unit(key, x, y, z, yaw) { const v = this.game.vehicles.spawn(key, x, y, z, yaw), [look, n] = CREW[key]; v.ai = this.chaser(v); v.siren = !!v.T.siren; for (let i = 0; i < n && this.cops.length < this.maxCops + 4; i++) { const c = this.addCop(look, x, y, z); c.home = v; c.sit(v, i); } return v; }
   spawnUnit() {
-    const g = this.game, n = g.traffic.ring(); if (!n) return; if (!g.traffic.free(n.x, n.z, 9)) return; let key = pick(LEVEL[this.stars].mix); if (key === 'tank' && g.vehicles.list.filter(v => v.key === 'tank' && !v.dead && v.ai).length >= (CFG.LOW ? 1 : 2)) key = 'troop'; const s = (g.focus.x - n.x) * n.dx + (g.focus.z - n.z) * n.dz > 0 ? 1 : -1, y = g.world.groundAt(n.x, n.y + 1, n.z, 1.5, 3); if (!y) return; const v = this.unit(key, n.x, y.y, n.z, Math.atan2(n.dx * s, n.dz * s)); v.vel.set(n.dx * s * 12, 0, n.dz * s * 12);
+    const g = this.game, old = g.vehicles.list.filter(v => CREW[v.key] && !v.driver && !v.persist && !v.mine && v !== g.player.vehicle); if (old.length > (CFG.LOW ? 3 : 6)) { const v = old.find(v => Math.hypot(v.pos.x - g.focus.x, v.pos.z - g.focus.z) > 22 && !g.traffic.visible(v.pos.x, v.pos.y, v.pos.z)); if (v) g.vehicles.remove(v); if (old.length > (CFG.LOW ? 5 : 9)) return; }
+    const n = g.traffic.ring(); if (!n) return; if (!g.traffic.free(n.x, n.z, 9)) return; let key = pick(LEVEL[this.stars].mix); if (key === 'tank' && g.vehicles.list.filter(v => v.key === 'tank' && !v.dead && v.ai).length >= (CFG.LOW ? 1 : 2)) key = 'troop'; const s = (g.focus.x - n.x) * n.dx + (g.focus.z - n.z) * n.dz > 0 ? 1 : -1, y = g.world.groundAt(n.x, n.y + 1, n.z, 1.5, 3); if (!y) return; const v = this.unit(key, n.x, y.y, n.z, Math.atan2(n.dx * s, n.dz * s)); v.vel.set(n.dx * s * 12, 0, n.dz * s * 12);
   }
   roadblock() {
     const g = this.game, pv = g.player.vehicle, nav = g.world.nav, n = nav.nearest(pv.pos.x, pv.pos.z, pv.pos.y), e = nav.edges[n.edge], f = pv.vel.x * n.dx + pv.vel.z * n.dz > 0, from = f ? e.a : e.b, link = nav.nodes[from].links.find(l => l.edge === n.edge), r = new Route(nav, from, link); r.sync(pv.pos); r.extend(150); r.at(105, T); const q = nav.nearest(T.x, T.z, T.y, 30); if (!q || q.w < 5 || q.w > 26 || nav.edges[q.edge].len < 10) return; const yaw = Math.atan2(T.dx, T.dz), k = Math.max(1, Math.floor(q.w / 6)), key = this.stars >= 6 ? 'troop' : this.stars >= 5 ? 'bureau' : 'patrol';
