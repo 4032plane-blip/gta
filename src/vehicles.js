@@ -2,95 +2,74 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { wrap } from './characters.js';
-// len/wid/hgt in metres, mass kg, max m/s, acc m/s^2, drive f|r, grip = lateral bite
+// Shapes, wheel positions, seats and hinges come from assets/vehicles.json (tools/build-vehicles.py). Handling lives here:
+// mass kg, max m/s, acc m/s^2, drive f|r, grip = lateral bite, hp, w = how common it is in traffic
 export const TYPES = {
-  corvid: { name: 'Corvid', cls: 'sedan', len: 4.7, wid: 1.86, hgt: 1.42, mass: 1500, max: 39, acc: 9, drive: 'f', grip: 8.5, hp: 1000, w: 5 },
-  pollywog: { name: 'Pollywog', cls: 'hatch', len: 3.7, wid: 1.68, hgt: 1.46, mass: 1000, max: 34, acc: 8.4, drive: 'f', grip: 9.5, hp: 850, w: 4 },
-  marrow: { name: 'Marrow GT', cls: 'sport', len: 4.4, wid: 1.92, hgt: 1.16, mass: 1250, max: 54, acc: 14.5, drive: 'r', grip: 9.5, hp: 900, w: 1.3 },
-  bullhorn: { name: 'Bullhorn', cls: 'muscle', len: 4.9, wid: 1.9, hgt: 1.32, mass: 1600, max: 47, acc: 12.5, drive: 'r', grip: 6.8, hp: 1050, w: 1.8 },
-  dray: { name: 'Dray', cls: 'pickup', len: 5.1, wid: 1.95, hgt: 1.75, mass: 1900, max: 36, acc: 8.4, drive: 'r', grip: 7.5, hp: 1250, w: 2.5 },
-  parcel: { name: 'Parcel Van', cls: 'van', len: 5, wid: 2, hgt: 2.3, mass: 2200, max: 32, acc: 6.8, drive: 'r', grip: 7.2, hp: 1300, w: 2.5 },
-  hackney: { name: 'Hackney Cab', cls: 'sedan', len: 4.8, wid: 1.88, hgt: 1.46, mass: 1550, max: 38, acc: 9, drive: 'r', grip: 8, hp: 1050, w: 2.4, color: '#d8912a', sign: 'cab' },
-  hauler: { name: 'Hauler', cls: 'truck', len: 7.4, wid: 2.4, hgt: 3, mass: 6000, max: 27, acc: 5, drive: 'r', grip: 7, hp: 2000, w: 1.2 },
-  patrol: { name: 'Patrol Cruiser', cls: 'sedan', len: 4.85, wid: 1.9, hgt: 1.44, mass: 1700, max: 46, acc: 12, drive: 'r', grip: 9.5, hp: 1250, color: '#dfe3e6', stripe: '#20507a', siren: true },
-  tacvan: { name: 'Tactical Van', cls: 'van', len: 5.8, wid: 2.2, hgt: 2.6, mass: 3800, max: 40, acc: 9, drive: 'r', grip: 8.5, hp: 2400, color: '#23282e', siren: true },
-  bureau: { name: 'Bureau Sedan', cls: 'sedan', len: 5, wid: 1.92, hgt: 1.42, mass: 1800, max: 54, acc: 15, drive: 'r', grip: 10.5, hp: 1500, color: '#0c0d10', siren: true },
-  troop: { name: 'Troop Truck', cls: 'truck', len: 7.6, wid: 2.5, hgt: 3.1, mass: 9000, max: 36, acc: 8, drive: 'r', grip: 8, hp: 3600, color: '#4d5636' },
-  tank: { name: 'Mastiff', cls: 'tank', len: 6.8, wid: 3.4, hgt: 2.5, mass: 40000, max: 19, acc: 6.5, drive: 'r', grip: 12, hp: 9000, color: '#4a5234' },
+  corvid: { name: 'Corvid', cls: 'sedan', mass: 1500, max: 39, acc: 9, drive: 'f', grip: 8.5, hp: 1000, w: 5 },
+  marrow: { name: 'Marrow GT', cls: 'sport', mass: 1250, max: 56, acc: 15.5, drive: 'r', grip: 10, hp: 900, w: .9 },
+  stiletto: { name: 'Stiletto', cls: 'sport', mass: 1200, max: 52, acc: 14, drive: 'r', grip: 9.8, hp: 850, w: 1.1 },
+  veloce: { name: 'Veloce', cls: 'sport', mass: 1250, max: 54, acc: 14.8, drive: 'r', grip: 9.8, hp: 880, w: .9 },
+  bullhorn: { name: 'Bullhorn', cls: 'muscle', mass: 1600, max: 47, acc: 12.5, drive: 'r', grip: 6.8, hp: 1050, w: 2.2 },
+  dray: { name: 'Dray', cls: 'suv', mass: 2300, max: 38, acc: 8.8, drive: 'r', grip: 7.8, hp: 1400, w: 2.4 },
+  paddock: { name: 'Paddock', cls: 'pickup', mass: 1800, max: 37, acc: 8.6, drive: 'r', grip: 7.6, hp: 1250, w: 2.6 },
+  hackney: { name: 'Hackney Cab', cls: 'sedan', mass: 1550, max: 39, acc: 9.5, drive: 'r', grip: 8.2, hp: 1050, w: 2.2, color: '#e0a21c' },
+  hackvan: { name: 'Hackney Shuttle', cls: 'van', mass: 2000, max: 35, acc: 7.8, drive: 'f', grip: 7.8, hp: 1200, w: 1.6, color: '#e0a21c' },
+  medic: { name: 'Ambulance', cls: 'van', mass: 3200, max: 38, acc: 8, drive: 'r', grip: 7.6, hp: 1800, w: .35, color: '#e9e6df', siren: true, bar: [2.95, 1.6] },
+  ladder: { name: 'Fire Engine', cls: 'truck', mass: 9000, max: 33, acc: 6.5, drive: 'r', grip: 7.6, hp: 3600, w: .3, color: '#b01a16', siren: true, bar: [3.05, 3] },
+  wasp: { name: 'Wasp 600', cls: 'bike', mass: 320, max: 58, acc: 17, drive: 'r', grip: 11, hp: 500, w: 1.1 },
+  patrol: { name: 'Patrol Cruiser', cls: 'sedan', mass: 1700, max: 46, acc: 12, drive: 'r', grip: 9.5, hp: 1250, color: '#dfe3e6', siren: true, bar: [1.68, -.1] },
+  tacvan: { name: 'Tactical Van', cls: 'van', mass: 4200, max: 40, acc: 9, drive: 'r', grip: 8.5, hp: 2600, color: '#e3e7ea', siren: true, bar: [2.7, 1.2] },
+  bureau: { name: 'Bureau Sedan', cls: 'sedan', mass: 1800, max: 54, acc: 15, drive: 'r', grip: 10.5, hp: 1500, color: '#0b0c0f', siren: true, bar: [1.05, 1.1] },
+  troop: { name: 'Troop Truck', cls: 'truck', mass: 9000, max: 36, acc: 8, drive: 'r', grip: 8, hp: 3600, color: '#ffffff' },
+  tank: { name: 'Mastiff', cls: 'tank', mass: 40000, max: 19, acc: 6.5, drive: 'r', grip: 12, hp: 9000, color: '#ffffff' },
 };
-const PAINT = ['#7a1f1f', '#23415f', '#3c5a3e', '#8d8f92', '#1d1f22', '#c9c4b5', '#5f4a34', '#a8662a', '#2c6a6c', '#54365c', '#bcae7a', '#3a3f48'];
-const DARK = '#15171a', GLASS = '#1a2630', CHROME = '#8a8f94';
+const PAINT = ['#7a1f1f', '#23415f', '#2f5a38', '#9a9ca0', '#1d1f22', '#d8d3c4', '#5f4a34', '#b0651f', '#2c6a6c', '#54365c', '#c2b27a', '#3a3f48', '#8f1620', '#1b4f8a', '#e4e6e8'];
 
-// ------------------------------------------------------------------ geometry
-class Build {
-  constructor() { this.p = []; this.c = []; this.k = new THREE.Color(); }
-  quad(a, b, c, d, col) { this.k.set(col); for (const v of [a, b, c, a, c, d]) { this.p.push(...v); this.c.push(this.k.r, this.k.g, this.k.b); } }
-  box(x, y, z, w, h, l, col) { const X = w / 2, Y = h / 2, Z = l / 2, v = (a, b, c) => [x + a * X, y + b * Y, z + c * Z]; this.quad(v(-1, 1, -1), v(-1, 1, 1), v(1, 1, 1), v(1, 1, -1), col); this.quad(v(-1, -1, -1), v(1, -1, -1), v(1, -1, 1), v(-1, -1, 1), col); this.quad(v(-1, -1, 1), v(1, -1, 1), v(1, 1, 1), v(-1, 1, 1), col); this.quad(v(1, -1, -1), v(-1, -1, -1), v(-1, 1, -1), v(1, 1, -1), col); this.quad(v(1, -1, 1), v(1, -1, -1), v(1, 1, -1), v(1, 1, 1), col); this.quad(v(-1, -1, -1), v(-1, -1, 1), v(-1, 1, 1), v(-1, 1, -1), col); }
-  /** stations front-to-back: [z, yBottom, yTop, halfWidthBottom, halfWidthTop]; skip(i,side) may omit panels */
-  loft(st, col, topCol = col, sideFn = null) {
-    for (let i = 0; i < st.length - 1; i++) { const [z0, b0, t0, wb0, wt0] = st[i], [z1, b1, t1, wb1, wt1] = st[i + 1];
-      this.quad([-wt1, t1, z1], [-wt0, t0, z0], [wt0, t0, z0], [wt1, t1, z1], typeof topCol === 'function' ? topCol(i) : topCol); this.quad([-wb0, b0, z0], [-wb1, b1, z1], [wb1, b1, z1], [wb0, b0, z0], DARK);
-      const m = (b, t) => b + (t - b) * .55, bulge = .035; for (const s of [1, -1]) { const c = sideFn ? sideFn(i) : col, A = [s * wb0, b0, z0], B = [s * wb1, b1, z1], C = [s * ((wb1 + wt1) / 2 + bulge), m(b1, t1), z1], D = [s * ((wb0 + wt0) / 2 + bulge), m(b0, t0), z0], E = [s * wt1, t1, z1], F = [s * wt0, t0, z0]; if (s > 0) { this.quad(A, B, C, D, c); this.quad(D, C, E, F, c); } else { this.quad(B, A, D, C, c); this.quad(C, D, F, E, c); } } }
-    const cap = (s, f) => { const [z, b, t, wb, wt] = s, v = [[-wb, b, z], [wb, b, z], [wt, t, z], [-wt, t, z]]; if (!f) v.reverse(); this.quad(...v, col); }; cap(st[0], true); cap(st[st.length - 1], false);
-  }
-  geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals(); g.computeBoundingSphere(); return g; }
+// ------------------------------------------------------------------ models
+const models = new Map(), mats = new Map(), uTex = { value: null }; let huskMat, wheelGeo = {}; export let HELI = null;
+/** Lambert + texture-array lookup. Vertices flagged as paintwork (aData.w) take the car's colour, so every car shares one shader. */
+function carMaterial(color, glass) {
+  const m = new THREE.MeshLambertMaterial(glass ? { transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false } : {}), paint = { value: new THREE.Color(color) };
+  m.onBeforeCompile = s => {
+    s.uniforms.uTex = uTex; s.uniforms.uPaint = paint; s.vertexShader = 'attribute vec2 aUv; attribute vec4 aData; attribute float aLayer; varying vec3 vU; varying vec4 vD;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vU = vec3(aUv, aLayer); vD = aData;');
+    s.fragmentShader = 'uniform mediump sampler2DArray uTex; uniform vec3 uPaint; varying vec3 vU; varying vec4 vD;\n' + s.fragmentShader.replace('#include <map_fragment>', 'vec4 tx = texture(uTex, vec3(vU.xy, floor(vU.z + .5))); if (tx.a < .5) discard; vec3 vc = vD.rgb; diffuseColor.rgb *= tx.rgb * vc * vc * mix(vec3(1.), uPaint, step(.3, vD.w));').replace('#include <opaque_fragment>', glass ? 'outgoingLight += vec3(.05, .06, .07);\n#include <opaque_fragment>' : '#include <opaque_fragment>');
+  }; m.customProgramCacheKey = () => 'car' + !!glass; return m;
 }
-const W = '#ffffff';
-function buildType(T) {
-  const L = T.len / 2, w = T.wid / 2, H = T.hgt, b = new Build(), d = new Build(), door = new Build(), c = T.cls, lo = .24, R = c === 'truck' ? .5 : c === 'van' || c === 'pickup' ? .38 : c === 'tank' ? .4 : .33; let belt, cab, doorZ, wz = [L * .62, -L * .6], seat;
-  if (c === 'tank') {
-    b.loft([[L, .6, 1, w * .9, w * .8], [L * .75, .35, 1.35, w * .98, w * .9], [-L * .85, .35, 1.4, w * .98, w * .9], [-L, .6, 1.3, w * .9, w * .85]], W); const t = new Build(); t.loft([[1.5, 1.4, 1.9, .9, .6], [.9, 1.38, 2.25, 1.35, 1], [-1.3, 1.38, 2.3, 1.35, 1], [-1.8, 1.45, 2.1, 1, .8]], W); t.box(0, 1.9, 3.2, .22, .22, 3.8, '#c8c8c8'); t.box(.4, 2.36, -.3, .6, .14, .6, '#bbb');
-    for (const s of [-1, 1]) { d.box(s * w * .86, .45, 0, .62, .86, T.len * .93, '#1b1c18'); for (let i = -3; i <= 3; i++) d.box(s * (w * .86 + .32), .42, i * .82, .05, .55, .55, '#33352c'); }
-    return { body: b.geo(), detail: d.geo(), turret: t.geo(), wheels: [], R, seat: { x: 0, y: .9, z: 0 }, doorZ: 0, belt: 1.4 };
-  }
-  if (c === 'sedan' || c === 'hatch' || c === 'sport' || c === 'muscle') {
-    const s = { sedan: [.9, .74, .30, .06, -.42, -.66, .82], hatch: [.92, .8, .42, .14, -.62, -.86, .9], sport: [.72, .56, .26, -.04, -.32, -.74, .7], muscle: [.86, .72, .24, 0, -.36, -.64, .82] }[c]; belt = s[0]; const [, nose, ws, roofF, roofB, rear, tail] = s;
-    b.loft([[L, lo + .1, nose - .12, w * .8, w * .78], [L * .93, lo, nose, w * .94, w * .9], [L * ws + .12, lo, belt, w, w * .95], [-L * .5, lo, belt + .02, w, w * .95], [L * rear, lo, tail + .06, w * .99, w * .93], [-L * .96, lo + .02, tail, w * .93, w * .88], [-L, lo + .14, tail - .1, w * .84, w * .8]], W);
-    cab = [[L * ws + .1, belt - .02, belt, w * .9, w * .88], [L * roofF, belt - .02, H - .05, w * .93, w * .73], [L * roofB, belt - .02, H - .04, w * .93, w * .72], [L * rear, belt - .02, belt + .04, w * .88, w * .84]];
-    b.loft([[L * roofF + .06, H - .07, H - .03, w * .75, w * .7], [(L * roofF + L * roofB) / 2, H - .07, H, w * .76, w * .71], [L * roofB - .05, H - .07, H - .02, w * .74, w * .7]], W); d.loft(cab, GLASS); b.box(w * .845, (belt + H) / 2, L * (roofF + roofB) / 2 - .1, .06, H - belt - .06, .1, W); b.box(-w * .845, (belt + H) / 2, L * (roofF + roofB) / 2 - .1, .06, H - belt - .06, .1, W); doorZ = L * roofF + .28;
-    if (c === 'sport') { b.box(0, tail + .2, -L * .88, w * 1.6, .04, .28, W); for (const q of [-.6, .6]) d.box(q * w, tail + .1, -L * .88, .05, .2, .12, DARK); } if (c === 'muscle') { b.box(0, belt - .02, L * .55, .5, .09, .8, W); d.box(0, belt + .01, L * .74, .42, .05, .04, DARK); }
-  } else if (c === 'pickup') {
-    belt = 1.05; b.loft([[L, lo + .16, .95, w * .9, w * .86], [L * .9, lo + .1, 1.02, w, w * .94], [L * .36, lo + .1, belt, w, w * .95], [-L * .12, lo + .1, belt, w, w * .95]], W); cab = [[L * .34, belt - .02, belt, w * .9, w * .88], [L * .16, belt - .02, H - .04, w * .92, w * .78], [-L * .12, belt - .02, H - .04, w * .92, w * .78]]; d.loft(cab, GLASS); b.loft([[L * .19, H - .06, H, w * .8, w * .76], [-L * .13, H - .06, H, w * .8, w * .76]], W);
-    d.box(0, .62, -L * .55, w * 1.9, .1, L * .86, DARK); for (const s of [-1, 1]) b.box(s * (w - .06), .84, -L * .555, .12, .5, L * .87, W); b.box(0, .84, -L + .06, w * 1.98, .5, .1, W); doorZ = L * .26;
-  } else if (c === 'van') {
-    belt = 1.2; b.loft([[L, lo + .14, 1.0, w * .9, w * .86], [L * .86, lo + .1, 1.12, w, w * .95], [L * .7, lo + .1, belt, w, w * .97], [L * .68, lo + .1, belt, w, w * .97]], W); d.loft([[L * .78, belt - .06, belt, w * .92, w * .9], [L * .5, belt - .06, H - .1, w * .95, w * .84], [L * .26, belt - .06, H - .08, w * .95, w * .84]], GLASS); b.loft([[L * .69, lo + .1, belt, w, w * .97], [L * .27, lo + .1, belt, w, w * .97], [L * .26, lo + .1, H - .02, w, w * .88], [-L * .96, lo + .1, H, w, w * .88], [-L, lo + .16, H - .08, w * .97, w * .85]], W); b.loft([[L * .52, H - .1, H - .04, w * .85, w * .8], [L * .24, H - .1, H - .02, w * .87, w * .84]], W); doorZ = L * .6;
-    if (T.siren) d.box(0, 1.5, -L * .35, w * 2.05, .12, L * .9, '#5a6066');
-  } else {                                                                              // truck
-    belt = 1.75; const f = L * .42; b.loft([[L, .6, 1.5, w * .92, w * .9], [L * .95, .55, belt, w, w * .97], [f, .55, belt, w, w * .97]], W); d.loft([[L * .93, belt - .04, belt, w * .94, w * .92], [L * .78, belt - .04, H - .25, w * .95, w * .86], [f, belt - .04, H - .25, w * .95, w * .86]], GLASS); b.loft([[L * .8, H - .28, H - .16, w * .88, w * .82], [f, H - .28, H - .14, w * .88, w * .84]], W); d.box(0, .75, -L * .3, w * 1.5, .22, L * 1.4, DARK);
-    const army = T === TYPES.troop; (army ? b : d).box(0, (H + 1) / 2 + .04, -L * .32, w * 2.02, H - .92, L * 1.36, army ? '#c9cbb8' : '#b9bdbd'); d.box(0, .95, -L * .32, w * 2.06, .12, L * 1.38, DARK); doorZ = L * .66;
-  }
-  // trim that must not take the paint colour
-  const nose = c === 'truck' ? 1.05 : c === 'van' || c === 'pickup' ? .82 : .56; for (const s of [-1, 1]) { d.box(s * w * .66, nose, L - .03, w * .36, .14, .1, '#f4f0dc'); d.box(s * w * .7, nose + .06, -L + .03, w * .34, .13, .1, '#8e1512'); d.box(s * (w + .08), belt + .08, doorZ + .42, .16, .12, .08, DARK); }
-  d.box(0, nose - .02, L - .01, w * .8, .15, .08, DARK); d.box(0, lo + .14, L + .02, w * 1.8, .16, .14, CHROME); d.box(0, lo + .16, -L - .02, w * 1.8, .16, .14, CHROME); d.box(0, nose - .02, -L - .005, .42, .12, .04, '#cfcfc0');
-  for (const z of wz) for (const s of [-1, 1]) { const y = R; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI, e = (i + 1) / 6 * Math.PI, r = R + .07, X = s * (w + .012); const v = [[X, y, z], [X, y + Math.sin(a) * r, z + Math.cos(a) * r], [X, y + Math.sin(e) * r, z + Math.cos(e) * r]]; if (s > 0) v.reverse(); d.quad(v[0], v[1], v[2], v[2], '#0b0c0d'); } }
-  if (T.stripe) for (const s of [-1, 1]) d.box(s * (w + .02), belt - .22, -.35, .035, .13, T.len * .56, T.stripe); if (T.sign === 'cab') d.box(0, H + .09, -.1, .55, .18, .22, '#fff3c0');
-  if (T.siren && c !== 'van' && T !== TYPES.bureau) { d.box(-.3, H + .06, -.12, .5, .12, .24, '#b01818'); d.box(.3, H + .06, -.12, .5, .12, .24, '#1a48c0'); } if (T.cls === 'van' && T.siren) { d.box(-.4, H + .06, L * .4, .5, .12, .24, '#b01818'); d.box(.4, H + .06, L * .4, .5, .12, .24, '#1a48c0'); }
-  const dl = c === 'truck' ? 1 : 1.12, y0 = c === 'truck' ? .75 : lo + .1; d.box(w - .03, (y0 + belt) / 2, doorZ - dl / 2 + .1, .1, belt - y0 - .06, dl - .06, '#08090a');
-  door.box(.02, (y0 + belt) / 2, -dl / 2, .05, belt - y0, dl, W); door.box(.05, belt - .16, -dl + .16, .04, .04, .16, '#222'); door.box(-.02, belt + .02, -dl / 2, .03, .03, dl, '#333');
-  return { body: b.geo(), detail: d.geo(), door: door.geo(), doorAt: [w + .02, 0, doorZ + .1], wheels: wz.flatMap(z => [[w - .1, z], [-w + .1, z]]), R, seat: { x: c === 'truck' ? .55 : .4, y: { truck: .75, van: .35, pickup: .25, sport: -.12 }[c] ?? 0, z: doorZ - (c === 'hatch' ? .5 : .62) }, doorZ, belt };
+export async function loadVehicles(base) {
+  const get = f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; }), img = new Image(); img.src = base + 'vehicles.webp';
+  const [j, bin] = await Promise.all([get('vehicles.json').then(r => r.json()), get('vehicles.bin').then(r => r.arrayBuffer()), img.decode()]);
+  const S = CFG.LOW ? 128 : 256, c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), px = new Uint8Array(S * S * 4 * j.layers); c.width = c.height = S;
+  for (let i = 0; i < j.layers; i++) { x.clearRect(0, 0, S, S); x.drawImage(img, i % j.cols * j.cell, Math.floor(i / j.cols) * j.cell, j.cell, j.cell, 0, 0, S, S); px.set(x.getImageData(0, 0, S, S).data, i * S * S * 4); }
+  const t = new THREE.DataArrayTexture(px, S, S, j.layers); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; uTex.value = t; c.width = 0;
+  const geo = d => { if (!d) return null; const [o, n, k] = d, g = new THREE.BufferGeometry(), p4 = new Int16Array(bin, o, n * 4), p = new Float32Array(n * 3), l = new Uint8Array(n); for (let i = 0; i < n; i++) { p[i * 3] = p4[i * 4] / 1000; p[i * 3 + 1] = p4[i * 4 + 1] / 1000; p[i * 3 + 2] = p4[i * 4 + 2] / 1000; l[i] = p4[i * 4 + 3]; }
+    const uv = new Float32Array(n * 2), q = new Int16Array(bin, o + n * 12, n * 2); for (let i = 0; i < n * 2; i++) uv[i] = q[i] / 1024;
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bin, o + n * 8, n * 4), 4, true)); g.setAttribute('aUv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aData', new THREE.BufferAttribute(new Uint8Array(bin, o + n * 16, n * 4), 4, true)); g.setAttribute('aLayer', new THREE.BufferAttribute(l, 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, o + n * 20, k), 1)); g.computeBoundingSphere(); return g; };
+  for (const k in j.wheels) wheelGeo[k] = geo(j.wheels[k].mesh);
+  for (const k in j.types) { const d = j.types[k], m = { ...d, body: geo(d.body), glass: geo(d.glass), door: geo(d.door), turret: geo(d.extra), doorAt: d.hinge, doorZ: d.hinge ? d.hinge[2] : 0, seat: { x: d.seat[0], y: d.seat[1], z: d.seat[2] }, tailMesh: d.tail && geo(d.tail.mesh), top: d.hgt }; if (k === 'heli') { HELI = m; continue; } const T = TYPES[k]; if (!T) continue; T.len = d.len; T.wid = T.cls === 'bike' ? .75 : Math.min(d.wid, 3.4); T.hgt = d.hgt; models.set(k, m); }
 }
-const models = new Map(), mats = new Map(); let detailMat, huskMat;
-export const modelFor = k => models.get(k) || models.set(k, buildType(TYPES[k])).get(k);
-const paint = c => mats.get(c) || mats.set(c, new THREE.MeshLambertMaterial({ color: c, vertexColors: true })).get(c);
+export const modelFor = k => models.get(k);
+export const paint = c => mats.get(c) || mats.set(c, carMaterial(c)).get(c);
+export const glassMat = () => mats.get('glass') || mats.set('glass', carMaterial('#fff', true)).get('glass');
 const G = {}, H = {}, V = new THREE.Vector3(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
 let UID = 1;
 
 export class Vehicle {
   constructor(game, key) {
-    this.game = game; this.key = key; this.T = TYPES[key]; const m = this.model = modelFor(key); detailMat ??= new THREE.MeshLambertMaterial({ vertexColors: true }); huskMat ??= new THREE.MeshLambertMaterial({ color: 0x1a1512 });
-    this.root = new THREE.Group(); this.body = new THREE.Mesh(m.body); this.detail = new THREE.Mesh(m.detail, detailMat); this.root.add(this.body, this.detail); this.root.rotation.order = 'YXZ';
-    if (m.door) { this.door = new THREE.Mesh(m.door); this.door.position.set(...m.doorAt); this.root.add(this.door); } if (m.turret) { this.turret = new THREE.Mesh(m.turret); this.root.add(this.turret); }
+    this.game = game; this.key = key; this.T = TYPES[key]; const m = this.model = modelFor(key); huskMat ??= new THREE.MeshLambertMaterial({ color: 0x1a1512 });
+    this.root = new THREE.Group(); this.body = new THREE.Mesh(m.body); this.detail = m.glass ? new THREE.Mesh(m.glass, glassMat()) : null; this.root.add(this.body); if (this.detail) { this.detail.renderOrder = 2; this.root.add(this.detail); } this.root.rotation.order = 'YXZ';
+    if (m.door) { this.door = new THREE.Mesh(m.door); this.door.position.set(...m.doorAt); this.root.add(this.door); } if (m.turret) { this.turret = new THREE.Mesh(m.turret); if (m.turretAt) this.turret.position.set(...m.turretAt); this.root.add(this.turret); }
     this.pos = this.root.position; this.vel = new THREE.Vector3(); this.reset();
   }
   reset(color) {
-    this.id = UID++; this.setColor(color || this.T.color || PAINT[Math.floor(Math.random() * PAINT.length)]); this.vel.set(0, 0, 0); this.yaw = this.pitch = this.roll = 0; this.yawV = this.pitchV = this.rollV = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.hand = false; this.health = this.T.hp; this.burn = 0; this.dead = false; this.driver = null; this.passengers = []; this.ai = null; this.siren = false; this.horn = 0; this.alarm = 0; this.locked = false; this.spin = 0; this.grounded = 4; this.doorOpen = 0; this.doorWant = 0; this.flat = false; this.sleep = 0; this.persist = false; this.deadT = 0; this.lastHit = null; this.lat = 0; this.fwd = 0; this.crushed = 1; this.detail.material = detailMat; this.root.scale.y = 1; this.root.visible = true; if (this.door) this.door.visible = true; if (this.turret) this.turret.rotation.y = 0; return this;
+    this.id = UID++; this.lean = 0; this.setColor(color || this.T.color || PAINT[Math.floor(Math.random() * PAINT.length)]); this.vel.set(0, 0, 0); this.yaw = this.pitch = this.roll = 0; this.yawV = this.pitchV = this.rollV = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.hand = false; this.health = this.T.hp; this.burn = 0; this.dead = false; this.driver = null; this.passengers = []; this.ai = null; this.siren = false; this.horn = 0; this.alarm = 0; this.locked = false; this.spin = 0; this.grounded = 4; this.doorOpen = 0; this.doorWant = 0; this.flat = false; this.sleep = 0; this.persist = false; this.deadT = 0; this.lastHit = null; this.lat = 0; this.fwd = 0; this.crushed = 1; if (this.detail) this.detail.visible = true; this.root.scale.y = 1; this.root.visible = true; if (this.door) this.door.visible = true; if (this.turret) this.turret.rotation.y = 0; return this;
   }
   setColor(c) { this.color = c; const m = paint(c); this.body.material = m; if (this.door) this.door.material = m; if (this.turret) this.turret.material = m; }
   place(x, y, z, yaw) { const g = this.game.world.groundAt(x, y, z, 2.5, 6, G); this.pos.set(x, g ? g.y : y, z); this.yaw = yaw; this.vel.set(0, 0, 0); this.sync(); return this; }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   local(lx, ly, lz, o = new THREE.Vector3()) { return o.set(lx, ly, lz).applyEuler(E.set(-this.pitch, this.yaw, this.roll, 'YXZ')).add(this.pos); }
-  doorPoint(o) { return this.local(this.T.wid / 2 + .55, 0, this.model.doorZ - .35, o); }
-  sync() { this.root.rotation.set(-this.pitch, this.yaw, this.roll); if (this.door) this.door.rotation.y = this.doorOpen * 1.15; }
+  /** Where someone stands to open the driver's door; ends exactly on the seat once the climb-in clip has played. */
+  doorPoint(o) { const s = this.model.seat; return this.local(s.x + .818, 0, s.z - .348, o); }
+  sync() { if (this.T.cls === 'bike') { const w = this.driver ? Math.max(-.75, Math.min(.75, this.yawV * this.fwd * -.045)) : this.dead ? 1.3 : .2; this.lean += (w - this.lean) * .12; } this.root.rotation.set(-this.pitch, this.yaw, this.roll + this.lean); if (this.door) this.door.rotation.y = this.doorOpen * -1.1; }
 
   update(dt) {
     const T = this.T, w = this.game.world, p = this.pos, v = this.vel, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), L = T.len / 2, hw = T.wid / 2;
@@ -141,7 +120,7 @@ export class Vehicle {
     if (this.dead || n <= 0 || this.proof) return; this.health -= n; if (by) this.lastHit = by; if (this.health <= this.T.hp * .1 && !this.burn) this.burn = .01; if (this.ai && by) this.ai.hurt = true;
   }
   explode(by = this.lastHit) {
-    if (this.dead) return; const g = this.game; this.dead = true; this.deadT = 0; this.health = 0; this.burn = 0; this.vel.y = 7.5; this.yawV += (Math.random() - .5) * 4; this.pitchV += 1.4; this.sleep = 0; this.body.material = this.detail.material = huskMat; if (this.door) this.door.visible = false; if (this.turret) this.turret.material = huskMat; this.siren = false;
+    if (this.dead) return; const g = this.game; this.dead = true; this.deadT = 0; this.health = 0; this.burn = 0; this.vel.y = 7.5; this.yawV += (Math.random() - .5) * 4; this.pitchV += 1.4; this.sleep = 0; this.body.material = huskMat; if (this.detail) this.detail.visible = false; if (this.door) this.door.visible = false; if (this.turret) this.turret.material = huskMat; this.siren = false;
     for (const o of [this.driver, ...this.passengers]) if (o) { o.leaveVehicle?.(true); o.hurt(999, by, 'explosion'); } this.driver = null; this.passengers = []; g.weapons.explode(this.pos.x, this.pos.y + .6, this.pos.z, 7.5, 130, by, this); g.missions?.onEvent('carExploded', { vehicle: this, by });
   }
   tick(dt) { if (this.burn > 0 && !this.dead) { this.burn += dt; if (this.burn > 5.5) this.explode(); } if (this.dead) this.deadT += dt; if (this.horn > 0) this.horn -= dt; if (this.alarm > 0) { this.alarm -= dt; if (Math.floor(this.alarm * 2.2) !== this._al) { this._al = Math.floor(this.alarm * 2.2); this.game.audio.horn(this.pos, .5, 620); } } }
@@ -150,8 +129,7 @@ export class Vehicle {
 /** Owns every live vehicle: pooling, pairwise collisions, wheels (one instanced draw), lights, shadows. */
 export class Vehicles {
   constructor(game) {
-    this.game = game; this.list = []; this.pool = new Map(); const wg = new THREE.CylinderGeometry(1, 1, 1, 12).rotateZ(Math.PI / 2).toNonIndexed(), c = [], p = wg.attributes.position; for (let i = 0; i < p.count; i += 3) { const flat = Math.abs(p.getX(i)) + Math.abs(p.getX(i + 1)) + Math.abs(p.getX(i + 2)) > 1.49 && Math.sign(p.getX(i)) === Math.sign(p.getX(i + 1)) && Math.sign(p.getX(i)) === Math.sign(p.getX(i + 2)); for (let k = 0; k < 3; k++) { const r = Math.hypot(p.getY(i + k), p.getZ(i + k)), q = flat ? (r < .1 ? .75 : (i / 3 | 0) % 2 ? .4 : .28) : .035; c.push(q, q, q); } }
-    wg.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); wg.computeVertexNormals(); this.wheels = new THREE.InstancedMesh(wg, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 240); this.wheels.frustumCulled = false; game.scene.add(this.wheels);
+    this.game = game; this.list = []; this.pool = new Map(); this.wheels = {}; for (const k in wheelGeo) { const w = this.wheels[k] = new THREE.InstancedMesh(wheelGeo[k], paint('#ffffff'), k === 'alloy' ? 200 : 40); w.frustumCulled = false; w.count = 0; game.scene.add(w); }
   }
   spawn(key, x, y, z, yaw, color) { const a = this.pool.get(key), v = a?.length ? a.pop().reset(color) : new Vehicle(this.game, key); if (color) v.setColor(color); v.sunk = v.gone = v.proof = false; v.place(x, y, z, yaw); this.game.scene.add(v.root); this.list.push(v); return v; }
   remove(v) { const i = this.list.indexOf(v); if (i < 0) return; this.list.splice(i, 1); this.game.scene.remove(v.root); for (const o of [v.driver, ...v.passengers]) if (o && !o.isPlayer) o.gone = true; v.driver = null; v.passengers = []; v.ai = null; const a = this.pool.get(v.key) || this.pool.set(v.key, []).get(v.key); if (a.length < 6) a.push(v); }
@@ -173,13 +151,13 @@ export class Vehicles {
       const dmg = (sp - 2) * (sp - 2) * .55; o.knock(v.vel.x * .75 - c * l * 2, 2.4 + sp * .16, v.vel.z * .75 + s * l * 2, 2.2); o.hurt(dmg, v.driver, 'car'); this.game.fx.bleed(o.pos.x, o.pos.y + 1, o.pos.z); this.game.audio.thud(o.pos); v.vel.multiplyScalar(.93); if (v.driver?.isPlayer) this.game.police.crime(o.cop ? 'hitCop' : 'hitPed', v.pos); }); }
   }
   visuals() {
-    const fx = this.game.fx, W = this.wheels, cam = this.game.camera.position, night = this.game.world.night, t = this.game.time; let n = 0;
-    for (const v of this.list) { const m = v.model, d = Math.hypot(v.pos.x - cam.x, v.pos.z - cam.z); if (v.grounded) fx.shadow(v.pos.x, v.pos.y, v.pos.z, v.T.wid * 1.35, v.T.len * 1.22, v.yaw); if (d < 160) { M.compose(v.pos, Q.setFromEuler(E.set(-v.pitch, v.yaw, v.roll, 'YXZ')), ONE); m.wheels.forEach(([x, z], i) => { if (n >= 240) return; Q.setFromEuler(E.set(v.spin, i < 2 ? -v.steer * .5 : 0, 0, 'YXZ')); M2.compose(V.set(x, m.R - .02, z), Q, S1.set(m.R * .62, m.R, m.R)); W.setMatrixAt(n++, M2.premultiply(M)); }); }
-      if (v.dead) continue; const L = v.T.len / 2, w = v.T.wid / 2, y = v.T.cls === 'truck' ? 1.05 : v.T.cls === 'van' || v.T.cls === 'pickup' ? .82 : .56; if (d < 220) {
-        if (night > .4 && v.driver) for (const s of [-1, 1]) { const p = v.local(s * w * .66, y, L + .08, V); fx.glow(p.x, p.y, p.z, .9, 1, .93, .7, .75 * night); const q = v.local(s * w * .5, .12, L + 5.5, V); fx.glow(q.x, q.y, q.z, 5, .5, .45, .3, .22 * night); }
-        if (v.driver && (v.brake > .1 || v.throttle < 0 && v.fwd > 0) || night > .4 && v.driver) for (const s of [-1, 1]) { const p = v.local(s * w * .7, y + .06, -L - .08, V); fx.glow(p.x, p.y, p.z, v.brake > .1 ? .8 : .45, 1, .08, .05, .7); }
-        if (v.siren) { const k = Math.floor(t * 7) % 2, p = v.local(k ? .32 : -.32, v.T.hgt + .15, v.T.cls === 'van' ? L * .4 : -.12, V); fx.glow(p.x, p.y, p.z, 2.6, k ? .15 : 1, .15, k ? 1 : .1, .9); } } }
-    W.count = n; W.instanceMatrix.needsUpdate = true;
+    const fx = this.game.fx, WH = this.wheels, cam = this.game.camera.position, night = this.game.world.night, t = this.game.time; for (const k in WH) WH[k].count = 0;
+    for (const v of this.list) { const m = v.model, d = Math.hypot(v.pos.x - cam.x, v.pos.z - cam.z); if (v.grounded) fx.shadow(v.pos.x, v.pos.y, v.pos.z, v.T.wid * 1.35, v.T.len * 1.22, v.yaw); if (d < 160) { M.compose(v.pos, Q.setFromEuler(E.set(-v.pitch, v.yaw, v.roll + v.lean, 'YXZ')), ONE); const W = WH[m.kind]; if (W) m.wheels.forEach(([x, y, z], i) => { if (W.count >= W.instanceMatrix.count) return; Q.setFromEuler(E.set(v.spin, z > 0 ? -v.steer * .5 : 0, 0, 'YXZ')); const f = x < -.05 ? -1 : 1; if (f < 0) Q.setFromEuler(E.set(-v.spin, (z > 0 ? -v.steer * .5 : 0) + Math.PI, 0, 'YXZ')); M2.compose(V.set(x, y, z), Q, S1.set(m.R, m.R, m.R)); W.setMatrixAt(W.count++, M2.premultiply(M)); }); }
+      if (v.dead) continue; const L = v.T.len / 2, hl = m.head, tl = m.tail_l, one = v.T.cls === 'bike' ? [0] : [-1, 1]; if (d < 220 && v.T.cls !== 'tank') {
+        if (night > .4 && v.driver) for (const s of one) { const p = v.local(s * hl[0], hl[1], hl[2] + .12, V); fx.glow(p.x, p.y, p.z, .9, 1, .93, .7, .75 * night); const q = v.local(s * hl[0], .12, L + 5.5, V); fx.glow(q.x, q.y, q.z, 5, .5, .45, .3, .22 * night); }
+        if (v.driver && (v.brake > .1 || v.throttle < 0 && v.fwd > 0) || night > .4 && v.driver) for (const s of one) { const p = v.local(s * tl[0], tl[1], tl[2] - .12, V); fx.glow(p.x, p.y, p.z, v.brake > .1 ? .8 : .45, 1, .08, .05, .7); }
+        if (v.siren) { const k = Math.floor(t * 7) % 2, p = v.local(k ? .38 : -.38, v.T.bar[0], v.T.bar[1], V); fx.glow(p.x, p.y, p.z, 2.6, k ? .15 : 1, .15, k ? 1 : .1, .9); } } }
+    for (const k in WH) if (WH[k].count) WH[k].instanceMatrix.needsUpdate = true;
   }
 }
 const S1 = new THREE.Vector3();
