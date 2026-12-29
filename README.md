@@ -56,6 +56,7 @@ vendor/three/     Three.js and its loaders
 
 1. Put the GLB at `assets/city.glb`. A file made by `tools/optimize-map.mjs` loads fastest; an ordinary GLB (Draco and KTX2 included) is split, downscaled and converted when it loads.
 2. Set the constants at the top of `src/world.js`: `SCALE`, `SPAWN`, `SEA_LEVEL`, `ZONES`, garages, lift bridge.
+   To keep street furniture breakable, run it twice: `node tools/optimize-map.mjs in.glb assets/city.glb --dump dump`, then `python3 tools/find-props.py dump props.json` (finds repeated lamps, signals, benches and so on; the shapes to look for are listed in `WANT`), then the first command again with `--props props.json`.
 3. Rebuild the streets with `tools/raster-nav.mjs` and `tools/build-nav.py`. With the server running, `node tools/check-nav.cjs` (needs Playwright) then drives a probe along every lane, shifts lanes that hit something and drops blocked streets.
 
 If the map fails to load, the game falls back to the built-in district.

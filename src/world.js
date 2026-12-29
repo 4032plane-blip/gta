@@ -113,10 +113,18 @@ export class World {
     let last = performance.now();
     for (let i = 0; i < meshes.length; i++) {
       const o = meshes[i], [mode, size] = o.material.name.split('_'), skip = new Set(ex.noCollide[size]);
+      if (ex.props && o.name.startsWith('prop_')) { this.addPropType(ex.props, +o.name.slice(5), o, this.arrayMaterial(mode, +size, arrays[size])); continue; }
       this.addChunk(o.geometry, this.arrayMaterial(mode, +size, arrays[size]), o.matrixWorld, skip, mode);
       o.geometry.dispose(); o.geometry = null;
       if (performance.now() - last > 24) { onFrac(.4 + .6 * i / meshes.length); await tick(); last = performance.now(); }
     }
+  }
+
+  /** Street furniture lifted out of the city by tools/find-props.py: one model per type, drawn and knocked over by props.js. */
+  addPropType(P, i, o, material) {
+    const S = this.S, a = o.geometry.attributes, n = a.position.count, p = new Float32Array(n * 3), l = new Float32Array(n), g = new THREE.BufferGeometry(); this.furniture ||= { types: P.types, items: P.items.filter(q => !WORLD.REMOVE.some(b => q[1] > b[0] && q[1] < b[3] && q[2] > b[1] && q[2] < b[4] && q[3] > b[2] && q[3] < b[5])), material };
+    for (let k = 0; k < n; k++) { V.fromBufferAttribute(a.position, k).applyMatrix4(o.matrixWorld).multiplyScalar(S).toArray(p, k * 3); l[k] = a._layer.getX(k); }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aLayer', new THREE.BufferAttribute(l, 1)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(a.uv.array), 2)); g.setIndex(new THREE.BufferAttribute(o.geometry.index.array.slice(), 1)); P.types[i].geo = g; o.geometry.dispose(); o.geometry = null;
   }
 
   /** Any other GLB: PBR -> Lambert, nearest filtering, texture downscale, then split into cells per material. */

@@ -41,6 +41,7 @@ export class Weapons {
       for (const [p, q, a, b] of [[ox, dx, -v.T.wid / 2, v.T.wid / 2], [oy, d.y, .15, v.T.hgt * .96], [oz, dz, -v.T.len / 2, v.T.len / 2]]) { if (Math.abs(q) < 1e-6) { if (p < a || p > b) { t0 = 1e9; break; } continue; } const u = (a - p) / q, w = (b - p) / q; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); }
       if (t0 < t1) best = { t: t0, kind: 'car', obj: v };
     }
+    g.props?.trace(o, d, best, min);
     const h = g.police?.heli; if (h && !h.dead) { const x = h.pos.x - o.x, y = h.pos.y + 1.6 - o.y, z = h.pos.z - o.z, t = x * d.x + y * d.y + z * d.z, q = Math.hypot(x - d.x * t, y - d.y * t, z - d.z * t); if (t > min && t < best.t && q < 2.6) best = { t: t - 2, kind: 'heli', obj: h }; }
     best.x = o.x + d.x * best.t; best.y = o.y + d.y * best.t; best.z = o.z + d.z * best.t; return best;
   }

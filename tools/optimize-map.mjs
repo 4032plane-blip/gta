@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * optimize-map.mjs  <in.glb> <out.glb> [--cell 60] [--dump dir]
+ * optimize-map.mjs  <in.glb> <out.glb> [--cell 60] [--dump dir] [--props props.json]
  *
  * Turns one giant mesh with thousands of materials into something a phone can draw:
  *   1. bakes transforms, drops degenerate triangles, discards normals (the game flat-shades)
@@ -8,6 +8,8 @@
  *      ("sheet_<tile>_<n>"); world.js slices these into WebGL2 texture arrays at load
  *   3. splits geometry into square cells, one primitive per (tile size, alpha mode)
  *   4. welds, then Draco-compresses
+ *   5. with --props (made by find-props.py from a --dump), street furniture leaves the city mesh: one copy of each
+ *      object ("prop_<n>") and a list of where they stand, so the game can knock them over
  * The output is only understood by world.js (texture index lives in the _LAYER attribute).
  */
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -22,7 +24,7 @@ const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args[i + 1]; };
 const [inPath, outPath] = args;
 if (!inPath || !outPath) { console.error('usage: optimize-map.mjs in.glb out.glb [--cell 60] [--dump dir]'); process.exit(1); }
-const CELL = +opt('cell', 60), DUMP = opt('dump', null), SHEET = 1024;
+const CELL = +opt('cell', 60), DUMP = opt('dump', null), PROPS = opt('props', null) && JSON.parse(fs.readFileSync(opt('props'))), SHEET = 1024;
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
   'draco3d.decoder': await draco3d.createDecoderModule(),
@@ -62,6 +64,21 @@ for (const t of root.listTextures()) {
 }
 console.log('textures', root.listTextures().length, '-> unique', byHash.size, TILES.map(s => `${s}px:${buckets[s].length}`).join(' '));
 
+// Every object draws in one call, so all its textures go into the 128px cut-out bucket.
+const propLayers = new Map(), propTex = e => e.size === 128 && e.mode === 'cut' ? e : propLayers.get(e);
+if (PROPS) {
+  const want = new Set(PROPS.types.flatMap(t => t.tris)); let id = 0;
+  for (const node of root.listNodes()) for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+    if (prim.getMode() !== 4) continue; const m = node.getWorldMatrix(), p = prim.getAttribute('POSITION').getArray(), ix = prim.getIndices()?.getArray() ?? Uint32Array.from({ length: p.length / 3 }, (_, i) => i), e = texInfo.get(prim.getMaterial()?.getBaseColorTexture()) ?? buckets[64][0];
+    for (let i = 0; i < ix.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => { const j = ix[i + k] * 3, x = p[j], y = p[j + 1], z = p[j + 2]; return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]; }), u = b.map((q, n) => q - a[n]), v = c.map((q, n) => q - a[n]);
+      if (!(Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2 > 1e-6)) continue;
+      if (want.has(id++) && !propTex(e)) { const raw = e.size === 128 ? e.raw : await sharp(e.raw, { raw: { width: e.size, height: e.size, channels: 4 } }).resize(128, 128, { kernel: e.size < 128 ? 'nearest' : 'lanczos3' }).raw().toBuffer(); const q = { size: 128, mode: 'cut', layer: buckets[128].length, foliage: false, raw }; buckets[128].push(q); propLayers.set(e, q); }
+    }
+  }
+  console.log('object textures', propLayers.size);
+}
+
 // ---------------------------------------------------------------- output doc
 const out = new Document();
 out.createExtension(EXTTextureWebP).setRequired(true);
@@ -92,6 +109,7 @@ const getCell = (key, name) => {
   if (!c) cells.set(key, c = { name, map: new Map(), p: [], u: [], l: [], i: [] });
   return c;
 };
+const skip = new Set(PROPS?.skip), propOf = new Map(PROPS?.types.flatMap((t, i) => t.tris.map(q => [q, i]))), propTris = PROPS?.types.map(() => []) ?? [];
 const dump = DUMP ? { pos: [], tex: [], names: root.listTextures().map(t => t.getName()) } : null;
 const texIndex = new Map(root.listTextures().map((t, i) => [t, i]));
 for (const node of root.listNodes()) {
@@ -102,7 +120,7 @@ for (const node of root.listNodes()) {
     const pa = prim.getAttribute('POSITION'), ua = prim.getAttribute('TEXCOORD_0');
     const pos = pa.getArray(), uv = ua?.getArray();
     const ix = prim.getIndices()?.getArray() ?? Uint32Array.from({ length: pa.getCount() }, (_, i) => i);
-    const tex = prim.getMaterial()?.getBaseColorTexture(); const e = texInfo.get(tex) ?? buckets[64][0];
+    const tex = prim.getMaterial()?.getBaseColorTexture(); const e0 = texInfo.get(tex) ?? buckets[64][0];
     for (let i = 0; i < ix.length; i += 3) {
       const v = [];
       for (let k = 0; k < 3; k++) {
@@ -112,11 +130,13 @@ for (const node of root.listNodes()) {
       const [a, b, c] = v, ab = b.map((q, n) => q - a[n]), ac = c.map((q, n) => q - a[n]);
       const area = Math.hypot(ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]) / 2;
       if (!(area > 1e-6)) { dropped++; continue; }
-      kept++;
+      const id = kept++, e = propOf.has(id) ? propTex(texInfo.get(tex) ?? buckets[64][0]) : e0;
+      if (skip.has(id) && !propOf.has(id)) continue;
       for (const q of v) for (let n = 0; n < 3; n++) { if (q[n] < min[n]) min[n] = q[n]; if (q[n] > max[n]) max[n] = q[n]; }
       const cx = Math.floor((a[0] + b[0] + c[0]) / 3 / CELL), cz = Math.floor((a[2] + b[2] + c[2]) / 3 / CELL);
       const name = `${e.mode}_${e.size}`;
-      const cell = getCell(`${cx}_${cz}_${name}`, name);
+      const pi = propOf.get(id), cell = pi !== undefined ? getCell('prop_' + pi, name) : getCell(`${cx}_${cz}_${name}`, name);
+      if (pi !== undefined) for (const q of v) for (let n = 0; n < 3; n++) q[n] -= PROPS.types[pi].org[n];
       let su = 0, sv = 0; const t = [0, 1, 2].map(k => uv ? [uv[ix[i + k] * 2], uv[ix[i + k] * 2 + 1]] : [0, 0]);
       su = Math.floor(Math.min(t[0][0], t[1][0], t[2][0]) / 4) * 4; sv = Math.floor(Math.min(t[0][1], t[1][1], t[2][1]) / 4) * 4;
       for (let k = 0; k < 3; k++) {
@@ -134,15 +154,16 @@ const mats = new Map();
 for (const [key, c] of cells) {
   let mat = mats.get(c.name);
   if (!mat) mats.set(c.name, mat = out.createMaterial(c.name).setRoughnessFactor(.9).setMetallicFactor(.05).setDoubleSided(true));
-  const acc = (type, arr) => out.createAccessor().setType(type).setArray(arr).setBuffer(buffer);
+  const nm = key.startsWith('prop_') ? key : 'cell_' + key, acc = (type, arr) => out.createAccessor().setType(type).setArray(arr).setBuffer(buffer);
   const prim = out.createPrimitive().setMaterial(mat)
     .setAttribute('POSITION', acc('VEC3', new Float32Array(c.p)))
     .setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(c.u)))
     .setAttribute('_LAYER', acc('SCALAR', new Uint16Array(c.l)))
     .setIndices(acc('SCALAR', c.l.length < 65535 ? new Uint16Array(c.i) : new Uint32Array(c.i)));
-  scene.addChild(out.createNode('cell_' + key).setMesh(out.createMesh('cell_' + key).addPrimitive(prim)));
+  scene.addChild(out.createNode(nm).setMesh(out.createMesh(nm).addPrimitive(prim)));
 }
 scene.setExtras({
+  ...(PROPS && { props: { types: PROPS.types.map(({ tris, org, ...t }) => t), items: PROPS.items } }),
   packed: 1, cell: CELL, sheet: SHEET, bounds: { min, max },
   layers: Object.fromEntries(TILES.map(s => [s, buckets[s].length])),
   noCollide: Object.fromEntries(TILES.map(s => [s, buckets[s].flatMap((e, i) => e.foliage ? [i] : [])])),
