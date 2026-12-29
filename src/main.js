@@ -13,6 +13,7 @@ import { Player } from './player.js';
 import { Props } from './props.js';
 import { Pickups } from './pickups.js';
 import { Trains } from './trains.js';
+import { Airfield } from './plane.js';
 import { Missions } from './missions.js';
 import { Audio } from './audio.js';
 import { UI, Splash } from './ui.js';
@@ -33,21 +34,21 @@ class Saves {
 export class Game {
   constructor() {
     const canvas = document.getElementById('view'); this.touch = TOUCH; this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !CFG.LOW, powerPreference: 'high-performance', stencil: false }); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, CFG.PIXEL_RATIO)); this.renderer.info.autoReset = false;
-    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(62, 1, .12, CFG.VIEW_DIST * 1.15); this.time = 0; this.state = 'load'; this.frozen = false; this.cam = null; this.debug = false; this.stats = this.freshStats(); this.settings = { vol: .8, music: .5, sens: 1 }; try { Object.assign(this.settings, JSON.parse(localStorage.getItem('port-verity:settings'))); } catch { }
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(62, 1, .12, CFG.VIEW_DIST * 1.15); this.time = 0; this.state = 'load'; this.frozen = false; this.cam = null; this.debug = false; this.stats = this.freshStats(); this.settings = { vol: .8, music: .5, sens: 1, steer: 'slide', tsize: 1, topac: .85, lefty: false, assist: true, invert: false }; try { Object.assign(this.settings, JSON.parse(localStorage.getItem('port-verity:settings'))); } catch { }
     this.input = new Input(canvas); this.audio = new Audio(); this.saves = new Saves(this); this.fps = 60; this._f = new THREE.Vector3(); this.input.onUnlock = () => { if (this.state === 'play' && !this.wheelOpen && !this.noPause) this.pause(); }; canvas.addEventListener('contextlost', e => { e.preventDefault(); this.state = 'lost'; document.getElementById('menu').hidden = false; document.getElementById('menu').textContent = 'The browser took the graphics memory away. Reload the page to carry on from your last autosave.'; });
-    addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play' && !params.has('test')) this.pause(); this.audio.suspend(true); } else this.audio.suspend(false); }); canvas.addEventListener('touchend', () => this.audio.start(), { passive: true });
+    addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play' && !params.has('test')) this.pause(); this.audio.suspend(true); } else this.audio.suspend(false); }); canvas.addEventListener('touchend', () => this.audio.start(), { passive: true }); if (TOUCH) this.input.ui.onGesture = () => { this.audio.start(); if (this.settings.steer === 'tilt' && !this.tiltAsked) { this.tiltAsked = true; this.input.ui.askTilt(); } };
   }
   freshStats() { return { kills: 0, cars: 0, wasted: 0, busted: 0, dist: 0 }; }
   async boot() {
     const splash = new Splash(); this.world = new World(this.renderer, this.scene); this.fx = new FX(this); this.weapons = new Weapons(this); let done = 0; const small = Promise.all([loadCharacters(BASE), loadVehicles(BASE), this.weapons.load(BASE)].map(p => p.then(() => { done++; })));
     await this.world.load((f, t) => splash.progress(f * .9, t), { original: params.get('city') === 'original' }); splash.progress(.92, 'Waking the neighbours'); await small;
     const r = this.world.radar; await new Promise(ok => { const i = new Image(); i.onload = () => { r.image = i; ok(); }; i.onerror = ok; i.src = r.url; });
-    this.vehicles = new Vehicles(this); this.traffic = new Traffic(this); this.player = new Player(this); this.police = new Police(this); this.props = new Props(this); this.pickups = new Pickups(this); this.pickups.populate(); this.trains = new Trains(this); this.missions = new Missions(this); this.missions.place(); this.ui = new UI(this); this.ui.makeIcons(this.renderer); this.resize(); this.applySettings(); splash.progress(1, 'Doors open');
+    this.vehicles = new Vehicles(this); this.traffic = new Traffic(this); this.player = new Player(this); this.police = new Police(this); this.props = new Props(this); this.pickups = new Pickups(this); this.pickups.populate(); this.trains = new Trains(this); this.airfield = new Airfield(this); this.missions = new Missions(this); this.missions.place(); this.ui = new UI(this); this.ui.makeIcons(this.renderer); this.resize(); this.applySettings(); splash.progress(1, 'Doors open');
     this.spawnAt(WORLD.SPAWN.x, WORLD.SPAWN.z); this.traffic.populate(); this.state = 'title'; this.ui.menu('title'); this.renderer.setAnimationLoop(t => this.frame(t)); setTimeout(() => splash.done(), 300);
     if (params.has('test')) { this.newGame(); }
   }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.viewH = h * this.renderer.getPixelRatio(); this.fx?.setHeight(this.viewH, this.camera.fov); if (this.ui) { this.ui.size(); if (this.state === 'map') this.ui.drawMap(); } }
-  applySettings() { const s = this.settings; this.audio.vol = s.vol; this.audio.music = s.music; this.input.sens = .0024 * s.sens * (TOUCH ? 1.15 : 1); try { localStorage.setItem('port-verity:settings', JSON.stringify(s)); } catch { } }
+  applySettings() { const s = this.settings; this.audio.vol = s.vol; this.audio.music = s.music; this.input.sens = .0024 * s.sens * (TOUCH ? 1.15 : 1); this.input.ui?.options(s); try { localStorage.setItem('port-verity:settings', JSON.stringify(s)); } catch { } }
 
   // ------------------------------------------------------------ helpers the modules share
   /** The point the city lives around: the player, or whatever they are driving. */
@@ -65,7 +66,7 @@ export class Game {
   spawnAt(gx, gz) { const p = this.world.streetPoint(gx, gz); this.player.revive(p.x, p.y, p.z, p.heading); }
   clearCity() { this.missions.reset(); this.police.reset(); this.traffic.clear(); }
   play() { this.state = 'play'; this.ui.menu(null); this.ui.hud(true); this.ui.fade(0); this.input.reset(); this.audio.start(); if (!params.has('test')) this.input.lock(); }
-  newGame() { this.clearCity(); this.player.cash = 0; this.stats = this.freshStats(); this.missions.done.clear(); this.missions.ro.clear(); this.missions.rp.clear(); this.missions.races = this.missions.ramps = 0; this.pickups.found.clear(); this.pickups.hideFound(); this.world.clock = 9 * 60; this.world.day = 1; this.world.applyTime(); this.spawnAt(WORLD.SPAWN.x, WORLD.SPAWN.z); this.traffic.populate(); this.play(); this.ui.zone = ''; setTimeout(() => this.ui.hint(TOUCH ? 'Follow the orange line on the radar to Odile. The Car button takes the nearest car.' : 'Follow the orange line on the radar to Odile. F gets you into a car, Tab opens the weapon wheel.', 9000), 1200); const n = this.missions.next; if (n) this.ui.way = this.world.streetPoint(...n.at); }
+  newGame() { this.clearCity(); this.player.cash = 0; this.stats = this.freshStats(); this.missions.done.clear(); this.missions.ro.clear(); this.missions.rp.clear(); this.missions.races = this.missions.ramps = 0; this.pickups.found.clear(); this.pickups.hideFound(); this.world.clock = 9 * 60; this.world.day = 1; this.world.applyTime(); this.spawnAt(WORLD.SPAWN.x, WORLD.SPAWN.z); this.traffic.populate(); this.play(); this.ui.zone = ''; setTimeout(() => this.ui.hint(TOUCH ? 'Follow the orange line on the radar to Odile. Stand by a car and a Get in button appears.' : 'Follow the orange line on the radar to Odile. F gets you into a car, Tab opens the weapon wheel.', 9000), 1200); const n = this.missions.next; if (n) this.ui.way = this.world.streetPoint(...n.at); }
   loadGame(s) { const d = this.saves.read(s); if (!d) return; this.clearCity(); const p = this.player, M = this.missions, w = this.world; if (d.map === (w.isOriginal ? 'original' : 'city')) p.revive(...d.pos); else this.spawnAt(WORLD.SPAWN.x, WORLD.SPAWN.z); p.cash = d.cash; p.health = Math.max(20, d.health); p.armor = d.armor; for (const k in d.ammo) if (this.weapons.def(k)) p.give(k, d.ammo[k]); p.equip(p.ammo[d.weapon] ? d.weapon : 'fist'); M.done = new Set(d.missions); M.ro = new Set(d.races); M.rp = new Set(d.ramps); M.races = M.ro.size; M.ramps = M.rp.size; this.pickups.found = new Set(d.packs); this.pickups.hideFound(); this.stats = { ...this.freshStats(), ...d.stats }; w.day = d.day; w.clock = d.clock; w.applyTime(); this.traffic.populate(); this.play(); }
   save(s) { return !this.missions.active && this.saves.write(s); }
   autosave() { if (!params.has('test')) this.saves.write('auto'); }
@@ -88,7 +89,7 @@ export class Game {
   /** Drop the render resolution when the device can't keep up; never touches gameplay. */
   adapt(raw) { if (this.state !== 'play' || params.has('test')) return; this.at_ = (this.at_ || 0) + raw; if (this.at_ < 3) return; this.at_ = 0; const pr = this.renderer.getPixelRatio(), max = Math.min(devicePixelRatio || 1, CFG.PIXEL_RATIO); let n = pr; if (this.fps < 27 && pr > .75) n = Math.max(.75, pr * .85); else if (this.fps > 55 && pr < max) n = Math.min(max, pr * 1.08); if (n !== pr) { this.renderer.setPixelRatio(n); this.resize(); } }
   step(dt) {
-    const inp = this.input, ui = this.ui, P = this.player; if (inp.hit('debug')) this.toggleDebug(); if (inp.hit('map') && !this.frozen) this.toggleMap(); if (inp.hit('pause')) { if (this.state === 'play') this.pause(); else if (this.state === 'map') this.toggleMap(); else if (this.state === 'pause') this.resume(); }
+    const inp = this.input, ui = this.ui, P = this.player; if (inp.hit('debug')) this.toggleDebug(); if (inp.hit('map') && !this.frozen && !this.wheelOpen) this.toggleMap(); if (inp.hit('pause')) { if (this.state === 'play') this.pause(); else if (this.state === 'map') this.toggleMap(); else if (this.state === 'pause') this.resume(); }
     if (this.state === 'play') {
       if (TOUCH ? inp.hit('wheel') : inp.is('wheel') !== !!this.wheelOpen) { if (this.wheelOpen) this.closeWheel(true); else if (!P.dead && !this.frozen && P.vehicle?.T.cls !== 'tank') this.openWheel(); } if (this.wheelOpen) { if (!TOUCH) ui.wheelMove(inp.mx, inp.my); inp.mx = inp.my = 0; if (inp.hit('fire')) this.closeWheel(true); }
       if (inp.hit('radio') && P.vehicle) ui.car(this.audio.tune(1)); this.simulate(dt * (this.wheelOpen ? .18 : 1) * (this.slow || 1), this.wheelOpen ? null : inp);
@@ -96,7 +97,7 @@ export class Game {
     this.audio.update(dt, this); this.draw(dt); inp.endFrame();
   }
   simulate(dt, inp) {
-    const w = this.world, P = this.player, f0 = this._f.copy(this.focus); this.time += dt; this.fx.shadowMesh.count = 0; P.update(dt, inp); this.traffic.update(dt); this.police.update(dt); this.vehicles.update(dt); this.weapons.update(dt); this.props.update(dt); this.pickups.update(dt); this.trains.update(dt); this.missions.update(dt);
+    const w = this.world, P = this.player, f0 = this._f.copy(this.focus); this.time += dt; this.fx.shadowMesh.count = 0; P.update(dt, inp); this.traffic.update(dt); this.police.update(dt); this.vehicles.update(dt); this.weapons.update(dt); this.props.update(dt); this.pickups.update(dt); this.trains.update(dt); this.airfield.update(dt); this.missions.update(dt);
     const c = this.camera.position; this.actors(a => { if (a.gone) return; const d = a.isPlayer ? 0 : Math.hypot(a.pos.x - c.x, a.pos.z - c.z); a.adt = (a.adt || 0) + dt; if (d < 45 || a.adt > (d < 100 ? .066 : .2) || (a.attack && !a.attack.done)) { a.animate(a.adt); a.adt = 0; } if (d < 60) a.shadow(); });
     this.rescue(P.vehicle || P); for (const v of this.vehicles.list) if (v !== P.vehicle && v.pos.y < this.deep) { if (v.persist) this.rescue(v); else v.gone = true; }
     if (P.vehicle) this.stats.dist += Math.min(5, f0.distanceTo(this.focus)); w.update(dt, this.camera); if (this.cam) this.setCam(this.cam); else P.camera(dt); this.fx.update(dt); this.ui.update(dt);

@@ -24,7 +24,9 @@ URL options: `?q=low` or `?q=high` forces quality (phones default to low), `?tou
 | R, H, C, N | Reload, horn or siren, car camera, radio |
 | M, P, F3 | Map, pause, debug overlay |
 
-On a touch screen: drag on the left to move, drag on the right to look, buttons for the rest. Play in landscape.
+On a touch screen: left thumb moves, steers or flies; drag elsewhere to look. Hold and drag the fire button to aim while shooting, tap the radar for the map, swipe or tap the weapon picture to change guns. Settings has slide, arrow or tilt steering, button size and strength, a left-handed layout, aim help and the flight stick direction.
+
+A plane waits at the west end of the long runway at Verity Airfield. Keys: W and S set the throttle, A and D bank, the down arrow climbs, the up arrow dives. Let go and it levels out; close the throttle to land.
 
 ## Layout
 
@@ -45,6 +47,8 @@ src/
   missions.js     story, races, rampages
   pickups.js      pickups, hidden packages, Quick Coat garages
   trains.js       subway, elevated line, bridge gates
+  plane.js        flight model and the airfield
+  touch.js        touch controls, one layout each for walking, driving, the tank and flying
   props.js lights.js fx.js ui.js audio.js input.js testcity.js
 assets/           what the game loads (about 16 MB)
 tools/            scripts that made the assets; assets/raw/ (originals) is not in git

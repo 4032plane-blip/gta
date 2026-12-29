@@ -1,18 +1,18 @@
-"""Turns the supplied car, bike, tank and helicopter models into assets/vehicles.{json,bin,webp}.
+"""Turns the supplied car, bike, tank, helicopter and plane models into assets/vehicles.{json,bin,webp}.
 Usage: build-vehicles.py <folder with the unpacked archives> <assetsDir>
 Output axes: +Z forward, +X the car's left, y = 0 at the bottom of the tyres. Paintwork is flagged per vertex so one mesh
 takes any colour. Glass, the driver's door, wheels, turret and rotors are separate parts."""
 import glob, hashlib, json, os, sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import dff
 SRC, OUT = sys.argv[1:3]; CELL = 256
 def find(*parts, ext): return sorted(p for p in glob.glob(SRC + '/' + parts[0] + '/**/*', recursive=True) if p.lower().endswith(ext) and all(q.lower() in p.lower() for q in parts[1:]))[0]
 # id: (folder, filter, tyre radius or None = model's own wheel, wheel kind)
 CARS = {'corvid': ('Sedan', 'kuruma', .34, 'alloy'), 'marrow': ('Sports_car_', 'infernus', .34, 'alloy'), 'stiletto': ('Fast_car', 'stinger', .33, 'alloy'), 'veloce': ('Performance_car', 'cheetah', .34, 'alloy'), 'bullhorn': ('Muscle_car', 'stallion', .36, 'alloy'),
         'dray': ('Pickup_truck', 'columb', .4, 'alloy'), 'paddock': ('Ute', 'bobcat', .37, 'alloy'), 'hackney': ('Taxi_sedan', 'taxi.', .35, 'alloy'), 'hackvan': ('Taxi_van', 'cabbie', .36, 'alloy'), 'patrol': ('Police_car', 'police.', .35, 'alloy'),
-        'tacvan': ('Swat_car', 'enforcer', .43, 'alloy'), 'medic': ('Ambulance', 'raw', None, 'alloy'), 'ladder': ('Fire_truck', 'firetruk', None, 'truck'), 'tank': ('Tank', 'Modification', .5, None), 'wasp': ('Motorbike', 'cheetah', None, 'bike'), 'heli': ('Police_heli_pick_lcpd_variant', 'GTA III Police Maverick/', .3, None)}
-DECALS = {'taxi64', 'taxi64a', 'ambudecals128', 'lcpd4bit64aback', 'chopperalpha4bit64', 'cargobobrotorblack128'}      # real cut-outs; elsewhere alpha means shininess
+        'tacvan': ('Swat_car', 'enforcer', .43, 'alloy'), 'medic': ('Ambulance', 'raw', None, 'alloy'), 'ladder': ('Fire_truck', 'firetruk', None, 'truck'), 'tank': ('Tank', 'Modification', .5, None), 'wasp': ('Motorbike', 'cheetah', None, 'bike'), 'heli': ('Police_heli_pick_lcpd_variant', 'GTA III Police Maverick/', .3, None), 'plane': ('Plane', 'dodo', .26, 'alloy')}
+DECALS = {'taxi64', 'taxi64a', 'ambudecals128', 'lcpd4bit64aback', 'chopperalpha4bit64', 'cargobobrotorblack128', 'dodoalpha64'}      # real cut-outs; elsewhere alpha means shininess
 layers, keys, data, meta, size, wheels = [], {}, [], {}, 0, {}
 def layer(im):
     im = im.convert('RGBA'); a = np.array(im.resize((32, 32))); 
@@ -55,18 +55,26 @@ def put(node, tex, off, opaque, glass=None, pivot=None):
             else: u = u * 0 + .5; c = c * (.35 if tn and tn.startswith('vehicle') and not k else 1)
             is_glass = tn not in tex and col[3] < 200
             (glass if is_glass and glass is not None else opaque).add(P[q], N[q], u, l, np.maximum(c, .09) if is_glass else c, k)
+def plane_textures():
+    """The plane came without its texture file: weathered paint, dark trim and a registration, drawn here."""
+    rnd = np.random.default_rng(4); grain = np.asarray(Image.fromarray((rnd.random((16, 16)) * 255).astype('u1')).resize((128, 128), Image.BICUBIC), float) / 255
+    def paint(c, k): a = np.clip(np.array(c)[None, None] * (1 - k + k * grain[..., None]), 0, 255); return Image.fromarray(np.dstack([a, np.full((128, 128), 255)]).astype('u1'))
+    reg = Image.new('RGBA', (128, 128)); d = ImageDraw.Draw(reg); t = Image.new('L', (120, 26)); ImageDraw.Draw(t).text((2, -1), 'PV-204', 255, ImageFont.load_default(24)); reg.paste((30, 34, 44, 255), (4, 0), t.resize((120, 23)).point(lambda v: 255 if v > 110 else 0))
+    return {'dodobody64': paint((222, 219, 206), .06), 'dodobodyb64': paint((255, 255, 255), .1), 'dodo644bit': paint((52, 54, 58), .3), 'dodoalpha64': reg}
 def bounds(m): v = np.concatenate(m.p).reshape(-1, 3); return v.min(0), v.max(0)
 for vid, (folder, flt, R, kind) in CARS.items():
     path = find(folder, flt, ext='.dff'); tex = {}
     for t in glob.glob(os.path.dirname(path) + '/*.[tT][xX][dD]'):
         if 'cs_truk' not in t.lower() and 'introbits' not in t.lower(): tex.update({n: im if n in DECALS or vid == 'ladder' and n in ('whitea128', 'whiteb128', 'whitec128') else im.convert('RGB').convert('RGBA') for n, im in dff.textures(t).items()})
+    if vid == 'plane': tex = plane_textures()
     nodes = dff.model(path); at = {n['name']: n['world'][:3, 3] @ AX.T for n in nodes if n['name']}; body, glass, door, extra = Mesh(), Mesh(), Mesh(), Mesh(); w = [at.get(f'wheel_{k}_dummy') for k in ('lf', 'rf', 'lb', 'rb')]
     own = next((n for n in nodes if n['geo'] and n['name'] in ('wheel', 'wheel_lf')), None)
     if R is None: g = own['geo'][0]; R = float(np.ptp(g['pos'][:, 2]) / 2)
     ws = [a for a in w if a is not None]
     if vid == 'wasp': ws = [n['world'][:3, 3] @ AX.T + n['world'][:3, :3].dot(g['pos'].mean(0)) @ AX.T * 0 for n in nodes if n['geo'] and n['name'] in ('wheel_lf', 'wheel_lb') for g in n['geo']]
     allp = np.concatenate([(g['pos'] @ n['world'][:3, :3].T + n['world'][:3, 3]) @ AX.T for n in nodes for g in n['geo'] if not any(s in n['name'] for s in ('dam', 'vlo', 'rotor', 'wheel'))])
-    y0 = R - np.mean([a[1] for a in ws]); off = np.array([0, y0, -(allp[:, 2].min() + allp[:, 2].max()) / 2 if vid != 'heli' else 0]); info = {}
+    if vid == 'plane': ws = [np.array(a) for a in ([1.76, -1.25, -.45], [-1.76, -1.25, -.45], [0, -1.25, 2.72])]
+    y0 = R - np.mean([a[1] for a in ws]); off = np.array([0, y0, -(allp[:, 2].min() + allp[:, 2].max()) / 2 if vid not in ('heli', 'plane') else 0]); info = {}
     hinge = at.get('door_lf_dummy'); turret = at['windscreen_dummy'] + off if vid == 'tank' else None
     for n in nodes:
         nm = n['name']
@@ -75,6 +83,13 @@ for vid, (folder, flt, R, kind) in CARS.items():
         if vid == 'heli' and 'rotor' in nm:
             if nm == 'static_rotor': put(n, tex, off, extra, None, n['world'][:3, 3] @ AX.T + off); info['rotor'] = (n['world'][:3, 3] @ AX.T + off).round(3).tolist()
             elif nm == 'static_rotor2': tail = Mesh(); put(n, tex, off, tail, None, n['world'][:3, 3] @ AX.T + off); info['tail'] = {'mesh': tail.write(), 'at': (n['world'][:3, 3] @ AX.T + off).round(3).tolist()}
+            continue
+        if vid == 'plane' and nm == 'windscreen_hi_ok':                      # a flat card in the model: two real blades instead
+            info['prop'] = (n['world'][:3, 3] @ AX.T + off).round(3).tolist()
+            for s in (1, -1):
+                P = np.array([[.05, .1, 0], [.11, .7, .03], [.03, 1.28, .01], [-.07, 1.28, -.02], [-.12, .7, -.03], [-.06, .1, 0]]) * [s, s, 1]
+                for a, b, c in ((0, 1, 5), (1, 4, 5), (1, 2, 4), (2, 3, 4)):
+                    for q in ((a, b, c), (a, c, b)): T3 = P[list(q)][None]; nn = np.cross(T3[0, 1] - T3[0, 0], T3[0, 2] - T3[0, 0]); extra.add(T3, np.tile(nn / np.linalg.norm(nn), (1, 3, 1)), np.full((1, 3, 2), .5), 0, np.array([.62, .5, .1] if a == 2 else [.09, .09, .1]), 0)
             continue
         if nm == 'door_lf_hi_ok' and vid != 'tank': put(n, tex, off, door, None, hinge + off)
         elif vid == 'tank' and nm == 'windscreen_hi_ok': put(n, tex, off, extra, None, turret)

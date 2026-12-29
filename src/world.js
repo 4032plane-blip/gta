@@ -32,6 +32,7 @@ export const WORLD = {
     { name: 'Eastgate', island: true, x0: 260, x1: 900, z0: -950, z1: 50 }, { name: 'Meridian Island', island: true, x0: -260, x1: 260, z0: -960, z1: 80 },
     { name: 'Highvale', island: true, x0: -1000, x1: -180, z0: -1430, z1: -100 },
   ],
+  RUNWAY: { x: -892, z: -316.500, yaw: Math.PI / 2 },                          // [glb] where the plane waits, facing down the runway
   RESPRAY: [{ x: 372, z: -480 }, { x: 122, z: -690 }, { x: -640, z: -745 }],      // [glb] Quick Coat garages
   // [glb] boxes [x0,y0,z0,x1,y1,z1]; triangles that lie wholly inside are dropped. The 'closed to traffic' barricade on the eastern bridge and the airfield's gate boom.
   REMOVE: [[419.3, -5.84, -346.3, 420.15, -3.2, -325.3], [-606.95, -7.3, -600.4, -605.75, -6.85, -594]],
@@ -305,6 +306,8 @@ export class World {
 
   // ---------------------------------------------------------- PER FRAME
   update(dt, cam) {
+    // from the air you see further: push the fog and the draw distance out as the camera climbs
+    const high = this.isOriginal ? 1 : 1 + .8 * THREE.MathUtils.smoothstep(cam.position.y - this.seaY, 45, 130), k = this.far ?? 1; if (Math.abs(high - k) > .01) { this.far = k + (high - k) * Math.min(1, dt * 1.5); const V_ = CFG.VIEW_DIST * this.far; this.scene.fog.near = V_ * .35; this.scene.fog.far = V_ * .97; cam.far = V_ * 1.15; cam.updateProjectionMatrix(); }
     this.time += dt; this.uniforms.uTime.value = this.time; this.clock += dt * 1440 / (CFG.DAY_MINUTES * 60); if (this.clock >= 1440) { this.clock -= 1440; this.day++; }
     if ((this._skyT = (this._skyT || 0) - dt) < 0) { this._skyT = .5; this.applyTime(); }
     this.sun.target.position.copy(cam.position); this.sun.position.copy(cam.position).addScaledVector(this._sunDir, 100); this.updateBridge(dt);
@@ -314,7 +317,7 @@ export class World {
   cull(cam) {
     const x = cam.position.x, z = cam.position.z; let vis = 0;
     for (const c of this.chunks) {
-      const d = Math.hypot(c.x - x, c.z - z) - c.r, on = d < CFG.VIEW_DIST; if (c.mesh.visible !== on) c.mesh.visible = on; if (!on) continue;
+      const d = Math.hypot(c.x - x, c.z - z) - c.r, on = d < CFG.VIEW_DIST * (this.far ?? 1); if (c.mesh.visible !== on) c.mesh.visible = on; if (!on) continue;
       const n = d > CFG.LOD_DIST ? c.big : c.all; if (!n) { c.mesh.visible = false; continue; } c.mesh.geometry.setDrawRange(0, n); vis++;
     }
     this.visible = vis;

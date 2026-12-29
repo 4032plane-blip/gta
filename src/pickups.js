@@ -43,7 +43,7 @@ export class Pickups {
     }
     for (const r of this.garages || []) {
       if (r.cool > 0) r.cool -= dt; const d = Math.hypot(r.x - f.x, r.z - f.z); if (d > 90) continue; g.marker(r.x, r.y, r.z, 2.6, .25, 1, .45); const v = pl.vehicle; if (!v || d > r.r || r.cool > 0 || v.speed > 9 || g.frozen || Math.abs(r.y - f.y) > 3) { if (d > 14) r.told = false; continue; }
-      if (r.told) continue; r.told = true; if (['patrol', 'tacvan', 'bureau', 'troop', 'tank', 'ladder', 'medic'].includes(v.key)) { g.ui.hint('Quick Coat: "I am not touching that one."'); continue; } const cost = g.police.stars ? 1000 * g.police.stars : 150; if (g.player.cash < cost) { g.ui.hint(`Quick Coat: a respray costs $${cost}. Come back when you have it.`); continue; }
+      if (r.told) continue; r.told = true; if (['patrol', 'tacvan', 'bureau', 'troop', 'tank', 'ladder', 'medic', 'plane'].includes(v.key)) { g.ui.hint('Quick Coat: "I am not touching that one."'); continue; } const cost = g.police.stars ? 1000 * g.police.stars : 150; if (g.player.cash < cost) { g.ui.hint(`Quick Coat: a respray costs $${cost}. Come back when you have it.`); continue; }
       r.cool = 20; g.frozen = true; g.ui.fade(1, .5); g.audio.spray(); setTimeout(() => { g.earn(-cost); const c = PAINT.filter(c => c !== v.color); if (!v.T.color) v.setColor(c[Math.floor(Math.random() * c.length)]); v.health = v.T.hp; v.burn = 0; v.flat = false; v.vel.set(0, 0, 0); g.police.reset(); g.world.advance(180); g.ui.fade(0, .6); g.frozen = false; g.ui.big('Quick Coat', `Resprayed and repaired. $${cost}`); g.missions.onEvent('respray', { vehicle: v }); }, 1500);
     }
   }
