@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "optimize-map": "node --max-old-space-size=8192 tools/optimize-map.mjs",
-    "test": "node --test tests/"
+    "test": "node --test \"tests/*.test.mjs\""
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.0.0",

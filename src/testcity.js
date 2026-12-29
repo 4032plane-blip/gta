@@ -3,7 +3,7 @@ export function buildOriginalCity(THREE) {
   const N = 5, B = 78, R = 15, P = B + R, H = N * P / 2, pos = [], col = [], idx = []; let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const face = (v, c) => { const b = pos.length / 3; for (const p of v) { pos.push(...p); col.push(...c); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
   const box = (x0, y0, z0, x1, y1, z1, c, roof = c) => { face([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]], roof); face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], c); face([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], c); face([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], c); face([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], c); };
-  const g = H + R / 2; for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { const s = 2 * g / 12; face([[-g + i * s, 0, -g + j * s], [-g + i * s, 0, -g + (j + 1) * s], [-g + (i + 1) * s, 0, -g + (j + 1) * s], [-g + (i + 1) * s, 0, -g + j * s]], [.16, .17, .19]); }
+  const g = H + R / 2 + 18; for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { const s = 2 * g / 12; face([[-g + i * s, 0, -g + j * s], [-g + i * s, 0, -g + (j + 1) * s], [-g + (i + 1) * s, 0, -g + (j + 1) * s], [-g + (i + 1) * s, 0, -g + j * s]], [.16, .17, .19]); }
   const PAL = [[.62, .38, .3], [.7, .62, .5], [.36, .45, .5], [.5, .5, .54], [.68, .5, .34], [.3, .36, .42]];
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const x = -H + R / 2 + i * P, z = -H + R / 2 + j * P; box(x, 0, z, x + B, .15, z + B, [.5, .5, .48]);
