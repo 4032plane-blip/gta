@@ -62,6 +62,7 @@ If the map fails to load, the game falls back to the built-in district.
 
 ## Adding things
 
+- **Player model**: `python3 tools/build-hero.py model.glb assets` fits a rigged GLB with GTA-style joint names to the game's skeleton.
 - **Vehicle**: a row in the table in `src/vehicles.js`, with its model packed by `tools/build-vehicles.py`.
 - **Weapon**: a row in `src/weapons.js`, with its model packed by `tools/build-weapons.py`.
 - **Mission**: an async function in `src/missions.js`. Await steps such as `m.reach(...)`, `m.kill(...)` and `m.lose()`; failing the job unwinds it.
@@ -69,3 +70,5 @@ If the map fails to load, the game falls back to the built-in district.
 ## Assets
 
 The code, story, names, sound, HUD and loading art are original. The map, people, animations, vehicles and weapon models were supplied separately and appear to come from commercial games or mods, with their logos and place names in some textures. Check that you have the rights before publishing or hosting them.
+
+Player model: ["GTA III - Claude"](https://sketchfab.com/3d-models/gta-iii-claude-dff954eafb564b748d85d70218945fae) by "I eat tables" on Sketchfab, [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/) (credit required, non-commercial), refitted to this game's skeleton.

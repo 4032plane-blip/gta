@@ -6,10 +6,10 @@ import { CFG } from './config.js';
 export const BONES = ['hips', 'chest', 'head', 'armL', 'foreL', 'armR', 'foreR', 'thighL', 'shinL', 'thighR', 'shinR', 'footL', 'footR'];
 const PAR = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9, 8, 10];                                        // parents
 const AT = [[0, .95, 0], [0, 1.12, 0], [0, 1.52, 0], [.215, 1.43, 0], [.235, 1.15, 0], [-.215, 1.43, 0], [-.235, 1.15, 0], [.1, .92, 0], [.105, .49, 0], [-.1, .92, 0], [-.105, .49, 0], [.104, .09, 0], [-.104, .09, 0]];   // faces +Z, so its left is +X
-const MEN = [['jacketHat', 'b_man2'], ['jacketHat', 'b_man3'], ['coatHat', 'b_man1'], ['coatHat', 'b_man2'], ['coatHat', 'b_man3'], ['coat', 'b_man1'], ['coat', 'b_man2'], ['coat', 'b_man3'], ['varsity', 'f_man1'], ['varsity', 'f_man1'], ['butler', 'butler256']];
+const MEN = [['jacketHat', 'b_man2'], ['jacketHat', 'b_man3'], ['coatHat', 'b_man1'], ['coatHat', 'b_man2'], ['coatHat', 'b_man3'], ['coat', 'b_man1'], ['coat', 'b_man2'], ['coat', 'b_man3'], ['varsity', 'f_man1'], ['varsity', 'f_man1'], ['butler', 'butler256'], ['jacketHat', 'b_man1']];
 const WOMEN = [['womanCoat', 'b_wom1'], ['womanCoat', 'b_wom2'], ['womanFlares', 'b_wom2'], ['womanFlares', 'b_wom1'], ['womanSkirt', 'b_wom3'], ['womanSkirt', 'female03'], ['womanSkirt', 'b_wom1'], ['womanSuit', 'b_wom3'], ['womanSuit', 'female03'], ['womanSuit', 'b_wom1'], ['womanSuit', 'b_wom2']];
-/** The player is ['jacketHat', 'b_man1']; that exact pairing is kept off the streets. Change it here to recast. */
-export const CAST = { hero: ['jacketHat', 'b_man1'], cop: ['cop', 'copnu'], agent: ['agent', 'fbi'], tac: ['swat', 'swat'], soldier: ['soldier', 'army'], thug: ['varsity', 'f_man1'], boss: ['coatHat', 'b_man2'], contact: ['coatHat', 'b_man3'] };
+/** The player is the mesh 'hero' with its own texture (tools/build-hero.py). Change it here to recast. */
+export const CAST = { hero: ['hero'], cop: ['cop', 'copnu'], agent: ['agent', 'fbi'], tac: ['swat', 'swat'], soldier: ['soldier', 'army'], thug: ['varsity', 'f_man1'], boss: ['coatHat', 'b_man2'], contact: ['coatHat', 'b_man3'] };
 MEN.forEach((m, i) => { CAST['man' + i] = m; }); WOMEN.forEach((m, i) => { CAST['woman' + i] = m; });
 export const randomCivilian = () => Math.random() < .55 ? 'man' + Math.floor(Math.random() * MEN.length) : 'woman' + Math.floor(Math.random() * WOMEN.length);
 let PEDS = null, ANIM = null, mat = null; const cache = new Map();
@@ -17,16 +17,18 @@ export async function loadCharacters(base) {
   const j = f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
   const [pj, pb, aj, ab, tex] = await Promise.all([j('peds.json').then(r => r.json()), j('peds.bin').then(r => r.arrayBuffer()), j('anims.json').then(r => r.json()), j('anims.bin').then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(base + 'peds.png')]);
   PEDS = { ...pj, data: new Int16Array(pb) }; ANIM = { clips: aj.clips, data: new Int16Array(ab) }; tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; mat = new THREE.MeshLambertMaterial({ map: tex });
+  for (const m of Object.values(pj.meshes)) if (m.tex) { const t = await new THREE.TextureLoader().loadAsync(base + m.tex); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; m.mat = new THREE.MeshLambertMaterial({ map: t }); }
 }
 export const clipLength = n => ANIM.clips[n][2];
 /** Unpacks one rigged person and points its UVs at the chosen texture's atlas cell. */
 function pedGeometry(mesh, texture) {
-  const m = PEDS.meshes[mesh], [o, n] = m.v, D = PEDS.data, cell = PEDS.cells[texture], cu = cell % 4, cv = Math.floor(cell / 4), p = new Float32Array(n * 3), q = new Float32Array(n * 3), u = new Float32Array(n * 2), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { const a = o + i * 11; for (let k = 0; k < 3; k++) { p[i * 3 + k] = D[a + k] / 10000; q[i * 3 + k] = D[a + 3 + k] / 32000; } u[i * 2] = (cu + D[a + 6] / 32000) / 4; u[i * 2 + 1] = (cv + 1 - D[a + 7] / 32000) / 4; si[i * 4] = D[a + 8]; si[i * 4 + 1] = D[a + 9]; sw[i * 4] = D[a + 10]; sw[i * 4 + 1] = 255 - D[a + 10]; }
+  const m = PEDS.meshes[mesh], [o, n] = m.v, D = PEDS.data, own = !!m.tex, cell = own ? 0 : PEDS.cells[texture], div = own ? 1 : 4, cu = cell % 4, cv = Math.floor(cell / 4), p = new Float32Array(n * 3), q = new Float32Array(n * 3), u = new Float32Array(n * 2), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) { const a = o + i * 11; for (let k = 0; k < 3; k++) { p[i * 3 + k] = D[a + k] / 10000; q[i * 3 + k] = D[a + 3 + k] / 32000; } u[i * 2] = (cu + D[a + 6] / 32000) / div; u[i * 2 + 1] = (cv + 1 - D[a + 7] / 32000) / div; si[i * 4] = D[a + 8]; si[i * 4 + 1] = D[a + 9]; sw[i * 4] = D[a + 10]; sw[i * 4 + 1] = 255 - D[a + 10]; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(D.slice(m.i[0], m.i[0] + m.i[1]).buffer), 1)); return g;
 }
 
 export function geometryFor(look) { if (!cache.has(look)) cache.set(look, pedGeometry(...CAST[look])); return cache.get(look); }
+const matFor = look => PEDS.meshes[CAST[look][0]].mat || mat;
 /** Writes frame data for a clip at time t into q (13 quaternions) and h (hip offset). */
 function sample(name, t, loop, q, h) {
   const [o, n, d] = ANIM.clips[name], D = ANIM.data; let f = (loop ? ((t % d) + d) % d : Math.max(0, Math.min(d, t))) / d * (n - 1); const i = Math.min(n - 2, Math.floor(f)), k = f - i; let a = (o + i) * 55, b = a + 55;
@@ -41,12 +43,12 @@ export class Character {
     this.game = game;
     this.bones = BONES.map(n => { const b = new THREE.Bone(); b.name = n; return b; }); this.rest = [];
     PAR.forEach((p, i) => { const b = this.bones[i], a = AT[i], q = p < 0 ? [0, 0, 0] : AT[p]; b.position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); this.rest.push(b.position.clone()); if (p >= 0) this.bones[p].add(b); });
-    this.mesh = new THREE.SkinnedMesh(geometryFor(look), mat); this.mesh.add(this.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.bones)); this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.6);
+    this.mesh = new THREE.SkinnedMesh(geometryFor(look), matFor(look)); this.mesh.add(this.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.bones)); this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.6);
     this.hand = new THREE.Group(); this.hand.position.set(0, -.3, .02); this.bones[6].add(this.hand);
     this.mesh.rotation.order = 'YXZ'; this.pos = this.mesh.position; this.vel = new THREE.Vector3(); this.q0 = new Float32Array(52); this.q1 = new Float32Array(52); this.h0 = new Float32Array(3); this.h1 = new Float32Array(3); this.out = new Float32Array(52); this.reset(look);
   }
   reset(look) {
-    if (look) { this.look = look; this.woman = look.startsWith('woman'); this.mesh.geometry = geometryFor(look); } this.vel.set(0, 0, 0); this.yaw = 0; this.health = 100; this.armor = 0; this.state = 'foot'; this.phase = Math.random() * 6; this.ground = true; this.fall = 0; this.fallDir = 1; this.downT = 0; this.dead = false; this.vehicle = null; this.attack = null; this.aiming = false; this.aimPitch = 0; this.speed = 0; this.crouch = 0; this.weapon = 'fist'; this.hurtT = 0; this.corpseT = 0; this.onFire = 0; this.groundY = 0; this.mesh.visible = true; this.twoHand = false; this.cower = this.handsUp = this.combat = this.cuffed = false; this.gesture = null; this.gait = null; this.cur = { n: 'idle', t: Math.random() * 3, loop: true, rate: 1 }; this.prev = null; this.fade = 1; this.fadeT = .2; this.aimW = 0; this.recoil = 0; this.flinch = null; this.runOver = 0; this.gone = false; this.mesh.scale.setScalar(1); this.mesh.rotation.set(0, 0, 0); this.seq = null; this.seat = 0; this.passenger = false; this.riding = false; this.target = null; this.strafing = false; this.stamina = 100; this.airT = 0; this.equip('fist'); return this;
+    if (look) { this.look = look; this.woman = look.startsWith('woman'); this.mesh.geometry = geometryFor(look); this.mesh.material = matFor(look); } this.vel.set(0, 0, 0); this.yaw = 0; this.health = 100; this.armor = 0; this.state = 'foot'; this.phase = Math.random() * 6; this.ground = true; this.fall = 0; this.fallDir = 1; this.downT = 0; this.dead = false; this.vehicle = null; this.attack = null; this.aiming = false; this.aimPitch = 0; this.speed = 0; this.crouch = 0; this.weapon = 'fist'; this.hurtT = 0; this.corpseT = 0; this.onFire = 0; this.groundY = 0; this.mesh.visible = true; this.twoHand = false; this.cower = this.handsUp = this.combat = this.cuffed = false; this.gesture = null; this.gait = null; this.cur = { n: 'idle', t: Math.random() * 3, loop: true, rate: 1 }; this.prev = null; this.fade = 1; this.fadeT = .2; this.aimW = 0; this.recoil = 0; this.flinch = null; this.runOver = 0; this.gone = false; this.mesh.scale.setScalar(1); this.mesh.rotation.set(0, 0, 0); this.seq = null; this.seat = 0; this.passenger = false; this.riding = false; this.target = null; this.strafing = false; this.stamina = 100; this.airT = 0; this.equip('fist'); return this;
   }
   /** Put a weapon model in the right hand. The supplied models have the grip at the origin, barrel along +X, top along +Y. */
   equip(id) {
