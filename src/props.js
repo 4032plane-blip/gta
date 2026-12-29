@@ -1,6 +1,7 @@
 // Breakable street furniture: the map's own (lifted out of the city by tools/find-props.py) plus extra pieces along the pavements.
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { LAMPS, lampLit, paintLamps } from './lights.js';
 const box = (w, h, d, x, y, z, c) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z), k = new THREE.Color(c), a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = k.r; a[i + 1] = k.g; a[i + 2] = k.b; } g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const cyl = (r0, r1, h, x, y, z, c, n = 7) => { const g = new THREE.CylinderGeometry(r0, r1, h, n).toNonIndexed().translate(x, y, z), b = box(1, 1, 1, 0, 0, 0, c), k = b.attributes.color, a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = k.getX(0); a[i + 1] = k.getY(0); a[i + 2] = k.getZ(0); } g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const join = l => { const g = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'color']) { const a = new Float32Array(l.reduce((s, q) => s + q.attributes[n].array.length, 0)); let o = 0; for (const q of l) { a.set(q.attributes[n].array, o); o += q.attributes[n].array.length; } g.setAttribute(n, new THREE.BufferAttribute(a, 3)); } return g; };
@@ -19,11 +20,11 @@ const KINDS = {
   cardboard: { mass: 10, min: 1, wood: 1, cash: .2 }, crate: { mass: 45, min: 2.5, wood: 1, cash: .3 }, dumpster: { mass: 420, min: 7, flat: 1 }, cone: { mass: 4, min: .5 }, barrel: { mass: 40, min: 2 }, drum: { mass: 15, min: 1 },
   bench: { mass: 60, min: 3, wood: 1 }, bin: { mass: 20, min: 1.5 }, basket: { mass: 25, min: 2 }, barrier: { mass: 30, min: 2, wood: 1 }, table: { mass: 80, min: 4, wood: 1, flat: 1 },
 };
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), O = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0), FINE = 8;
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), O = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0), FR = new THREE.Frustum(), BALL = new THREE.Sphere(), FINE = 8, RESET = 20;
 export class Props {
   constructor(game) {
-    this.game = game; const W = game.world, nav = W.nav, map = W.furniture, all = this.all = []; this.grid = new Map(); this.fine = new Map(); this.live = []; this.flying = []; this.gush = []; this.t = 0; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const mat = map?.material || new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.game = game; const W = game.world, nav = W.nav, map = W.furniture, all = this.all = []; this.grid = new Map(); this.fine = new Map(); this.live = []; this.flying = []; this.gush = []; this.broken = new Set(); this.t = 0; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const mat = map?.material || lampLit(new THREE.MeshLambertMaterial({ vertexColors: true }));
     this.types = map ? map.types.map(t => this.shape(t.name, t.geo, t.min, t.max, t.glow)) : Object.entries(SIMPLE).map(([k, d]) => this.shape(k, d.geo(), [-d.r, 0, -d.r], [d.r, d.h, d.r], k === 'lamp' ? [[0, 6, 1.6]] : k === 'signal' ? [[0, 2.7, .27]] : []));
     const first = {}; for (const t of this.types) (first[t.kind] ||= []).push(t); const add = (kind, o) => { const l = first[kind]; if (l) all.push({ kind, type: l[Math.floor(rnd() * l.length)], ...o }); };
     if (map) for (const [t, x, y, z, a, b, c, w] of map.items) { const T = this.types[t], q = w === undefined ? new THREE.Quaternion().setFromAxisAngle(UP, a) : new THREE.Quaternion(a, b, c, w); all.push({ kind: T.kind, type: T, x: x * W.S, y: y * W.S, z: z * W.S, q, yaw: Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x * q.x + q.y * q.y)), ok: true, map: true }); }
@@ -31,7 +32,7 @@ export class Props {
     nav.edges.forEach(e => { const A = nav.nodes[e.a], B = nav.nodes[e.b], dx = (B.x - A.x) / e.len, dz = (B.z - A.z) / e.len; if (!e.walk || e.w < 5) return; for (const s of [1, -1]) { if (!(e.walk & (s > 0 ? 1 : 2))) continue; for (let t = 7 + rnd() * 9; t < e.len - 6; t += 13 + rnd() * 16) { const k = t / e.len, w = (A.w + (B.w - A.w) * k) / 2, r = rnd(), kind = r < .3 ? 'lamp' : r < .5 ? 'hydrant' : r < .7 ? (map && r > .62 ? 'basket' : 'bin') : r < .84 ? (map ? 'newsbox' : 'mailbox') : map ? 'cardboard' : 'crate', o = w + (kind === 'lamp' || kind === 'hydrant' ? .75 : 1.1 + rnd() * 1.4); if (kind === 'lamp' && map) continue; add(kind, { x: A.x + dx * t - dz * o * s, y: A.y + (B.y - A.y) * k, z: A.z + dz * t + dx * o * s, yaw: Math.atan2(dz * s, -dx * s) }); } } });
     const lit = nav.nodes.filter(n => n.lights), served = new Set(); if (map) for (const p of all) if (p.kind === 'signal') served.add(this.aimLights(p, lit));
     for (const n of lit) if (!served.has(n)) for (const l of n.links) { if (l.len < 14 || !l.walk) continue; const o = n.w / 2 + .9, d = Math.min(l.len * .4, n.w / 2 + 1.5), g = first.signal[0].glow[0]; /* far side of the approach, on its right; the arm reaches back over the road */ const p = { x: n.x + l.dx * d + l.dz * o, y: n.y, z: n.z + l.dz * d - l.dx * o, yaw: map ? Math.atan2(-l.dz, l.dx) - Math.atan2(g[0], g[2]) : Math.atan2(l.dx, l.dz) }; if (!map) p.heads = [{ x: g[0], z: g[2], node: n, link: nav.nodes[l.to].links.find(q => q.edge === l.edge) }]; add('signal', p); if (map) this.aimLights(all.at(-1), [n]); }
-    for (const p of all) { p.q ||= new THREE.Quaternion().setFromAxisAngle(UP, p.yaw); if (!p.map) p.y += p.type.lift; for (const [g, c] of [[this.grid, 40], [this.fine, FINE]]) { const k = Math.floor(p.x / c) * 4096 + Math.floor(p.z / c); (g.get(k) || g.set(k, []).get(k)).push(p); } }
+    let id = 0; for (const p of all) { p.id = ++id; p.q ||= new THREE.Quaternion().setFromAxisAngle(UP, p.yaw); if (!p.map) p.y += p.type.lift; for (const [g, c] of [[this.grid, 40], [this.fine, FINE]]) { const k = Math.floor(p.x / c) * 4096 + Math.floor(p.z / c); (g.get(k) || g.set(k, []).get(k)).push(p); } }
     const b = W.bridge?.dyn; if (b) for (const p of all) p.span = p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1 && Math.abs(p.y - W.bridge.base) < 14;
     for (const t of this.types) { const m = t.mesh = new THREE.InstancedMesh(t.geo, mat, Math.min(400, all.reduce((n, p) => n + (p.type === t), 0)) + 24); m.frustumCulled = false; m.count = 0; m.visible = false; game.scene.add(m); }
   }
@@ -60,13 +61,34 @@ export class Props {
   refresh() {
     const c = this.game.focus, R = CFG.LOD_DIST, a = this.live = [], up = this.game.world.bridge?.group.position.y || 0; for (const t of this.types) t.n = 0;
     for (let i = Math.floor((c.x - R) / 40); i <= Math.floor((c.x + R) / 40); i++) for (let j = Math.floor((c.z - R) / 40); j <= Math.floor((c.z + R) / 40); j++) for (const p of this.grid.get(i * 4096 + j) || []) {
-      const d = Math.hypot(p.x - c.x, p.z - c.z), t = p.type; if (d > R) { if (d > R + 12) p.broken = false; continue; } if (p.broken || (p.ok === undefined && d > 150) || !this.valid(p)) continue; p.d = d; a.push(p); if (t.n < t.mesh.instanceMatrix.count - 24) t.mesh.setMatrixAt(t.n++, M.compose(P.set(p.x, p.y + (p.span ? up : 0), p.z), p.q, S)); }
+      const d = Math.hypot(p.x - c.x, p.z - c.z), t = p.type; if (d > R || p.broken || (p.ok === undefined && d > 150) || !this.valid(p)) continue; p.d = d; a.push(p); if (t.n < t.mesh.instanceMatrix.count - 24) t.mesh.setMatrixAt(t.n++, M.compose(P.set(p.x, p.y + (p.span ? up : 0), p.z), p.q, S)); }
     for (const t of this.types) { t.mesh.count = t.n; t.mesh.visible = t.n > 0; t.mesh.instanceMatrix.needsUpdate = true; }
+    this.light();
+  }
+  /** Repaints the lamp light map when the lamps around the player change: moved on, one knocked over, one back up. */
+  light() {
+    const c = this.game.focus, on = this.game.world.night > .02, step = LAMPS.reach / 6, cx = Math.round(c.x / step) * step, cz = Math.round(c.z / step) * step; if (!on) { this.lampKey = null; return; }
+    const l = []; let key = cx * 7.3 + cz * 3.1; for (const p of this.live) if (p.kind === 'lamp' && Math.abs(p.x - cx) < LAMPS.reach + 22 && Math.abs(p.z - cz) < LAMPS.reach + 22) { const s = Math.sin(p.yaw), k = Math.cos(p.yaw), y = this.foot(p); for (const g of p.type.glow) l.push([p.x + g[0] * k + g[2] * s, y, p.z + g[2] * k - g[0] * s, g[1]]); key += p.id * 1.7 + (p.id * p.id) % 977 + (p.span ? y : 0); }
+    if (key !== this.lampKey) { this.lampKey = key; paintLamps(l, cx, cz); }
+  }
+  /** Can the player see any part of this spot right now? */
+  seen(x, y, z, h) {
+    const cam = this.game.camera, c = cam.position, d = Math.hypot(x - c.x, z - c.z); if (d > CFG.LOD_DIST) return false; BALL.center.set(x, y + h / 2, z); BALL.radius = h / 2 + 1; if (!FR.intersectsSphere(BALL)) return false;
+    return d < 6 || [.3, .6, 1].some(k => this.game.world.clear(c.x, c.y, c.z, x, y + Math.max(.4, h * k), z));
+  }
+  /** Broken pieces come back once neither the spot nor the wreck has been in view for 20 seconds. */
+  restore(dt) {
+    if (!this.broken.size) return; const g = this.game, cam = g.camera; FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const p of this.broken) {
+      const y = this.foot(p), f = p.wreck; if (this.seen(p.x, y, p.z, p.type.h) || (f && this.seen(f.x, f.y - .4, f.z, 1.5))) { p.away = 0; continue; } if ((p.away += dt) < RESET) continue;
+      let free = true; const r = p.type.r + 1; for (const v of g.vehicles.list) if (Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < v.T.len / 2 + r && Math.abs(v.pos.y - y) < 3) free = false; g.actors(a => { if (Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < r && Math.abs(a.pos.y - y) < 2) free = false; }); if (!free) continue;
+      p.broken = false; this.broken.delete(p); this.t = 0; if (f) { const i = this.flying.indexOf(f); if (i >= 0) this.flying.splice(i, 1); p.wreck = null; } const w = this.gush.findIndex(h => h.p === p); if (w >= 0) this.gush.splice(w, 1);
+    }
   }
   break_(p, vx, vz) {
-    if (p.broken) return; p.broken = true; const g = this.game, T = p.type, K = T.K, y = this.foot(p), sp = Math.hypot(vx, vz), k = K.flat ? .45 : .8;
-    this.flying.push({ T, x: p.x, y: y + T.lift + T.mid + .1, z: p.z, q: p.q, vx: vx * k, vy: K.flat ? .8 + sp * .05 : 2 + sp * .16, vz: vz * k, rx: 0, ry: 0, rz: 0, wx: K.flat ? 0 : vz * .25, wy: K.flat ? (Math.random() - .5) * sp * .3 : 0, wz: K.flat ? 0 : -vx * .25, t: 14 }); if (this.flying.length > 24) this.flying.shift(); this.t = 0;
-    if (p.kind === 'hydrant') this.gush.push({ x: p.x, y, z: p.z, t: 35 }); if (p.kind === 'lamp' || p.kind === 'signal') g.fx.sparks(p.x, y + 1, p.z, 14); g.fx.dust(p.x, y + .4, p.z, 5); if (K.cash && Math.random() < K.cash) g.pickups.drop('cash', p.x, y, p.z, 20 + Math.floor(Math.random() * 60)); g.audio[K.wood ? 'wood' : 'clang'](p);
+    if (p.broken) return; p.broken = true; p.away = 0; this.broken.add(p); const g = this.game, T = p.type, K = T.K, y = this.foot(p), sp = Math.hypot(vx, vz), k = K.flat ? .45 : .8;
+    this.flying.push(p.wreck = { T, p, x: p.x, y: y + T.lift + T.mid + .1, z: p.z, q: p.q, vx: vx * k, vy: K.flat ? .8 + sp * .05 : 2 + sp * .16, vz: vz * k, rx: 0, ry: 0, rz: 0, wx: K.flat ? 0 : vz * .25, wy: K.flat ? (Math.random() - .5) * sp * .3 : 0, wz: K.flat ? 0 : -vx * .25, t: 0 }); if (this.flying.length > (CFG.LOW ? 24 : 40)) this.flying.shift().p.wreck = null; this.t = 0;
+    if (p.kind === 'hydrant') this.gush.push({ p, x: p.x, y, z: p.z, t: 35 }); if (p.kind === 'lamp' || p.kind === 'signal') g.fx.sparks(p.x, y + 1, p.z, 14); g.fx.dust(p.x, y + .4, p.z, 5); if (K.cash && Math.random() < K.cash) g.pickups.drop('cash', p.x, y, p.z, 20 + Math.floor(Math.random() * 60)); g.audio[K.wood ? 'wood' : 'clang'](p);
     this.near(p.x, p.z, q => { const up = this.foot(q) - y; if (up > .3 && up < T.h + .4 && Math.hypot(q.x - p.x, q.z - p.z) < T.r + q.type.r) this.break_(q, vx * .5, vz * .5); });      // whatever was stacked on it comes down too
   }
   hit(x, y, z, r, vx, vz) { this.near(x, z, p => { if (p.type.K.mass < 65 && Math.abs(this.foot(p) - y) < 1.3) this.circles(p, (a, b) => { if (Math.hypot(a - x, b - z) < r + p.type.r) this.break_(p, vx, vz); }); }); }
@@ -84,12 +106,13 @@ export class Props {
     const vn = v.vel.x * nx + v.vel.z * nz; v.pos.x -= nx * Math.min(deep, .25); v.pos.z -= nz * Math.min(deep, .25); if (vn > 0) { v.vel.x -= nx * vn * 1.1; v.vel.z -= nz * vn * 1.1; }
   }
   update(dt) {
-    const g = this.game, br = g.world.bridge; if (br?.closed && Math.hypot(br.x - g.focus.x, br.z - g.focus.z) < CFG.LOD_DIST + 60) this.t = 0; if ((this.t -= dt) < 0) { this.t = .4; this.refresh(); }
+    const g = this.game, br = g.world.bridge; if (br?.closed && Math.hypot(br.x - g.focus.x, br.z - g.focus.z) < CFG.LOD_DIST + 60) this.t = 0; if ((this.t -= dt) < 0) { this.t = .4; this.refresh(); } if ((this.backT = (this.backT || 0) + dt) > .5) { this.restore(this.backT); this.backT = 0; }
+    LAMPS.uLamp.value.w = g.world.night > .02 ? g.world.night * 1.9 : 0;
     for (const v of g.vehicles.list) { if (v.speed < .3) continue; const s = Math.sin(v.yaw), c = Math.cos(v.yaw); this.near(v.pos.x, v.pos.z, p => this.bump(v, p, s, c)); }
     g.actors(a => { if (a.state !== 'foot') return; this.near(a.pos.x, a.pos.z, p => { const T = p.type, y = this.foot(p); if (a.pos.y > y + T.h - .25 || a.pos.y + 1.6 < y) return; this.circles(p, (cx, cz) => { const x = a.pos.x - cx, z = a.pos.z - cz, r = T.r + .3, d = Math.hypot(x, z) || .01; if (d < r) { a.pos.x += x / d * (r - d); a.pos.z += z / d * (r - d); a.hitWall = Math.max(a.hitWall, .35); } }); }); });
     for (const t of this.types) t.extra = 0;
     for (let i = this.flying.length - 1; i >= 0; i--) {
-      const f = this.flying[i], T = f.T, K = T.K; if ((f.t -= dt) < 0) { this.flying.splice(i, 1); continue; }
+      const f = this.flying[i], T = f.T, K = T.K; if (Math.hypot(f.x - g.focus.x, f.z - g.focus.z) > CFG.LOD_DIST) continue;
       if (!f.rest) {
         f.vy -= 16 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.rx = Math.max(-1.55, Math.min(1.55, f.rx + f.wx * dt)); f.rz = Math.max(-1.55, Math.min(1.55, f.rz + f.wz * dt)); f.ry += f.wy * dt; const tilt = Math.min(1, Math.hypot(f.rx, f.rz) / 1.5), low = K.r ? .12 : T.h / 2 * (1 - tilt) + T.r * tilt, y = g.world.groundAt(f.x, f.y - low + .6, f.z, .8, 3);
         if (y && f.y < y.y + low) { f.y = y.y + low; if (f.vy < -2) { f.vy *= -.3; f.vx *= .6; f.vz *= .6; f.wy *= .5; } else f.vy = 0; f.vx *= 1 - 3 * dt; f.vz *= 1 - 3 * dt; f.wy *= 1 - 3 * dt; const still = Math.hypot(f.vx, f.vz) < .2; if (K.flat) f.rest = still; else if (Math.hypot(f.rx, f.rz) < 1.4) { const a = Math.atan2(f.rx || .01, f.rz || .01); f.rx += Math.sin(a) * dt * 4; f.rz += Math.cos(a) * dt * 4; } else if (still) f.rest = true; }
@@ -99,8 +122,8 @@ export class Props {
     for (const t of this.types) { t.mesh.count = t.n + t.extra; t.mesh.visible = t.mesh.count > 0; }
     for (let i = this.gush.length - 1; i >= 0; i--) { const h = this.gush[i]; if ((h.t -= dt) < 0) { this.gush.splice(i, 1); continue; } if (Math.hypot(h.x - g.focus.x, h.z - g.focus.z) < 90) { g.fx.water(h.x, h.y + .2, h.z); g.audio.gush(h); } for (const v of g.vehicles.list) if (Math.hypot(v.pos.x - h.x, v.pos.z - h.z) < 1.6) { v.vel.y += 26 * dt * Math.min(1, 1500 / v.T.mass); v.sleep = 0; } }
     const t = g.world.time, n = g.world.night; for (const p of this.live) {
-      if (p.broken || p.d > 130) continue; if (p.kind === 'signal') { const y0 = this.foot(p) + p.type.glow[0][1]; for (const h of p.heads || []) { const s = g.world.nav.light(h.node, h.link, t), big = g.world.furniture, y = y0 + (big ? s === 'red' ? .42 : s === 'amber' ? 0 : -.42 : s === 'red' ? .6 : s === 'amber' ? .3 : 0); let x = h.x, z = h.z; if (!big) { x = Math.sin(p.yaw) * h.z; z = Math.cos(p.yaw) * h.z; } g.fx.glow(p.x + x, y, p.z + z, .6, s === 'green' ? .15 : 1, s === 'red' ? .12 : s === 'amber' ? .65 : 1, s === 'green' ? .4 : .08, .95); } }
-      else if (p.kind === 'lamp' && n > .35) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw), y = this.foot(p); for (const q of p.type.glow) { const x = p.x + q[0] * c + q[2] * s, z = p.z + q[2] * c - q[0] * s; g.fx.glow(x, y + q[1], z, 1.9, 1, .82, .5, .75 * n); g.fx.glow(x, y + .25, z, 7, 1, .75, .4, .13 * n); } }
+      if (p.broken) continue; if (p.kind === 'signal' && p.d < 130) { const y0 = this.foot(p) + p.type.glow[0][1]; for (const h of p.heads || []) { const s = g.world.nav.light(h.node, h.link, t), big = g.world.furniture, y = y0 + (big ? s === 'red' ? .42 : s === 'amber' ? 0 : -.42 : s === 'red' ? .6 : s === 'amber' ? .3 : 0); let x = h.x, z = h.z; if (!big) { x = Math.sin(p.yaw) * h.z; z = Math.cos(p.yaw) * h.z; } g.fx.glow(p.x + x, y, p.z + z, .6, s === 'green' ? .15 : 1, s === 'red' ? .12 : s === 'amber' ? .65 : 1, s === 'green' ? .4 : .08, .95); } }
+      else if (p.kind === 'lamp' && n > .35) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw), y = this.foot(p); for (const q of p.type.glow) { const x = p.x + q[0] * c + q[2] * s, z = p.z + q[2] * c - q[0] * s; g.fx.glow(x, y + q[1], z, 1.9, 1, .82, .5, .8 * n); } }
     }
   }
 }

@@ -7,6 +7,7 @@ import { CFG } from './config.js';
 import { CollisionPrim, CollisionWorld } from './collision.js';
 import { NavGraph } from './navgraph.js';
 import { buildOriginalCity } from './testcity.js';
+import { lampLit } from './lights.js';
 
 // ============================================================ CALIBRATION
 // Coordinates marked [glb] are in the GLB's own units (x east, z south) and are multiplied by SCALE at runtime.
@@ -47,7 +48,7 @@ export class World {
     this.renderer = renderer; this.scene = scene; this.group = new THREE.Group(); this.group.matrixAutoUpdate = false; scene.add(this.group);
     this.chunks = []; this.col = new CollisionWorld(WORLD.CELL * WORLD.SCALE, CFG.LOW ? 90 : 200);
     this.S = WORLD.SCALE; this.time = 0; this.clock = 9 * 60; this.day = 1; this.stats = { tris: 0, verts: 0, chunks: 0 };
-    this.uniforms = { uTime: { value: 0 }, uNight: { value: 0 } }; this._g = {}; this._cullT = 0; this.mats = new Map();
+    this.uniforms = { uTime: { value: 0 }, uNight: { value: 0 }, uAwake: { value: 0 } }; this._g = {}; this._cullT = 0; this.mats = new Map();
   }
 
   // ---------------------------------------------------------- LOADING
@@ -61,7 +62,7 @@ export class World {
     if (!gltf) {
       this.S = 1; const c = buildOriginalCity(THREE); nav = c.nav; this.isOriginal = true; this.radar = c.radar;
       onProgress(.6, 'Pouring concrete');
-      for (const m of c.meshes) this.ingestMesh(m.geometry, m.material, new THREE.Matrix4());
+      for (const m of c.meshes) this.ingestMesh(m.geometry, lampLit(m.material), new THREE.Matrix4());
     } else {
       const ex = gltf.scene.userData;
       if (ex.packed) await this.ingestPacked(gltf, ex, f => onProgress(.55 + f * .43, f < .4 ? 'Hanging the signs' : 'Laying the streets'));
@@ -107,7 +108,7 @@ export class World {
       t.format = THREE.RGBAFormat; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = CFG.LOW ? 2 : 4;
       t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };               // the GPU has it: drop tens of MB of CPU copy
-      t.needsUpdate = true; this.renderer.initTexture(t); arrays[size] = t; await tick();
+      t.needsUpdate = true; this.renderer.initTexture(t); arrays[size] = t; t.userData = { windows: windowTable(ex.windows?.[size], n) }; await tick();
     }
     const meshes = []; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o => o.isMesh && meshes.push(o));
     let last = performance.now();
@@ -141,7 +142,7 @@ export class World {
     if (m.map) { const t = m.map; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = !t.isCompressedTexture; t.anisotropy = 2; if (!t.isCompressedTexture) shrinkTexture(t, WORLD.MAX_TEXTURE); t.needsUpdate = true; }
     const n = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color || 0xffffff, vertexColors: !!m.vertexColors, flatShading: true, side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest || (m.transparent ? 0 : 0), depthWrite: !m.transparent });
     for (const k of ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) m[k]?.dispose?.();
-    m.dispose(); this.mats.set(m.uuid, n); return n;
+    m.dispose(); this.mats.set(m.uuid, lampLit(n)); return n;
   }
   ingestMesh(geo, material, matrix, group = null) {
     const pos = geo.attributes.position, uv = geo.attributes.uv, col = geo.attributes.color, ix = geo.index, count = group ? group.count : ix ? ix.count : pos.count, st = group ? group.start : 0, C = WORLD.CELL * WORLD.SCALE, cells = new Map();
@@ -198,14 +199,13 @@ export class World {
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true, transparent: mode === 'blend', depthWrite: mode !== 'blend', polygonOffset: mode === 'blend', polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const night = this.uniforms.uNight;
     m.onBeforeCompile = s => {
-      s.uniforms.tCity = { value: tex }; s.uniforms.uNight = night;
-      s.vertexShader = 'attribute float aLayer; varying vec2 vCuv; flat varying float vLayer;\n' + s.vertexShader.replace('#include <uv_vertex>', 'vCuv = uv; vLayer = aLayer;');
-      s.fragmentShader = 'uniform sampler2DArray tCity; uniform float uNight; varying vec2 vCuv; flat varying float vLayer;\n' + s.fragmentShader.replace('#include <map_fragment>',
+      s.uniforms.tCity = { value: tex }; s.uniforms.uNight = night; s.uniforms.uAwake = this.uniforms.uAwake; s.uniforms.tWin = { value: tex.userData.windows };
+      s.vertexShader = 'attribute float aLayer; varying vec2 vCuv; flat varying float vLayer; flat varying float vProp;\n' + s.vertexShader.replace('#include <uv_vertex>', 'vCuv = uv; vLayer = aLayer;\n#ifdef USE_INSTANCING\n vProp = 1.;\n#else\n vProp = 0.;\n#endif\n');
+      s.fragmentShader = 'uniform sampler2DArray tCity; uniform sampler2D tWin; uniform float uNight, uAwake; varying vec2 vCuv; flat varying float vLayer; flat varying float vProp;\n' + WINDOWS + s.fragmentShader.replace('#include <map_fragment>',
         `vec4 tx = texture(tCity, vec3(vCuv, vLayer)); ${mode === 'cut' ? 'if (tx.a < .42) discard; tx.a = 1.;' : ''} diffuseColor *= tx;
-         // after dark, bright warm texels (lit windows, neon) keep glowing
-         float lum = dot(tx.rgb, vec3(.3,.59,.11)); totalEmissiveRadiance += tx.rgb * smoothstep(.45, .95, lum) * uNight * .35;`);
+         totalEmissiveRadiance += windowGlow(tx.rgb, vCuv, fwidth(vCuv));`);
     };
-    m.customProgramCacheKey = () => 'city' + mode; this.mats.set(key, m); return m;
+    m.customProgramCacheKey = () => 'city' + mode; this.mats.set(key, lampLit(m)); return m;
   }
 
   // ---------------------------------------------------------- QUERIES
@@ -266,6 +266,7 @@ export class World {
     const h = this.clock / 60, a = (h - 6) / 12 * Math.PI, up = Math.sin(a), day = THREE.MathUtils.smoothstep(up, -.12, .3), dusk = Math.max(0, 1 - Math.abs(up) / .32) * (up > -.3 ? 1 : 0), n = 1 - day;
     const top = this.skyU.top.value.setRGB(.015, .025, .07).lerp(C1.setRGB(.13, .27, .48), day), bot = this.skyU.bot.value.setRGB(.05, .055, .1).lerp(C1.setRGB(.5, .56, .6), day).lerp(C1.setRGB(.75, .36, .2), dusk * .6);
     top.lerp(C1.setRGB(.25, .15, .28), dusk * .4); this.scene.fog.color.copy(bot); this.uniforms.uNight.value = n; this.night = n;
+    const late = h < 12 ? h + 24 : h; this.uniforms.uAwake.value = n * (.24 + .4 * (1 - THREE.MathUtils.smoothstep(late, 22.5, 25.5)) + .12 * THREE.MathUtils.smoothstep(late, 28.5, 30));      // evening: most homes lit; small hours: few
     this.skyU.sun.value.set(Math.cos(a) * .8, up, .45).normalize(); const L = up > 0 ? this.skyU.sun.value : V.set(-.4, .8, -.3).normalize(); this._sunDir = L.clone();
     this.sun.color.setRGB(1, .93 - dusk * .25, .82 - dusk * .45); if (n > .8) this.sun.color.setRGB(.5, .6, 1); this.sun.intensity = .35 + 2.3 * day; this.hemi.intensity = .75 + 1.35 * day;
     this.hemi.color.setRGB(.55, .62, .95).lerp(C1.setRGB(.9, .95, 1), day); this.hemi.groundColor.setRGB(.3, .28, .32).lerp(C1.setRGB(.52, .48, .42), day);
@@ -320,6 +321,22 @@ export class World {
   }
 }
 const C1 = new THREE.Color();
+/** Two texels per texture layer: where its windows are (see tools/windows.json). Count -1 marks a sign. */
+function windowTable(w, n) {
+  const d = new Float32Array(n * 8); for (const k in w || {}) if (w[k] === 1) d[k * 8 + 3] = -1; else d.set(w[k], k * 8);
+  const t = new THREE.DataTexture(d, 2, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
+}
+const WINDOWS = `
+float h31(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+/** Light coming out of this pixel of a wall after dark. Each window has its own bedtime and bulb colour. */
+vec3 windowGlow(vec3 tx, vec2 uv, vec2 fw) {
+  if (vProp > .5) return vec3(0.); int L = int(vLayer + .5); vec4 a = texelFetch(tWin, ivec2(0, L), 0), b = texelFetch(tWin, ivec2(1, L), 0); if (a.w < -.5) return tx * .9 * uNight;
+  if (a.w < .5) { float hi = max(tx.r, max(tx.g, tx.b)), sat = hi - min(tx.r, min(tx.g, tx.b)); return tx * smoothstep(.5, .95, hi) * smoothstep(.2, .6, sat) * uNight * .5; }   // neon and the like
+  vec2 t = fract(uv), o = vec2(a.x, b.x), size = vec2(a.y, b.y), step_ = vec2(a.z, b.z), g = clamp(floor((t - o + (step_ - size) * .5) / step_), vec2(0.), vec2(a.w, b.w) - 1.), q = (t - o - g * step_) / size; fw = clamp(fw / size, .001, .5);
+  vec2 e = smoothstep(-fw, fw, q) * (1. - smoothstep(1. - fw, 1. + fw, q)); vec3 id = vec3(mod(floor(uv), 4.) * 8. + g, vLayer); float r = h31(id + 3.), c = h31(id + 57.), s = h31(id + 91.);
+  float on = smoothstep(r, r + .03, uAwake), lum = dot(tx, vec3(.3, .59, .11)); vec3 col = c > .86 ? vec3(.62, .8, 1.) : mix(vec3(1., .62, .27), vec3(1., .84, .58), c); return col * (.32 + .9 * lum) * (.45 + .6 * s) * e.x * e.y * on;
+}
+`;
 async function decodeImage(buf, type) { const i = new Image(); i.src = URL.createObjectURL(new Blob([buf], { type })); await i.decode(); return i; }
 function dropArray() { this.array = new this.array.constructor(0); }
 function defringe(px) {                      // give invisible texels their neighbours' average colour, so mipmaps don't grow dark halos

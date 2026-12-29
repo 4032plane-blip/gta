@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * optimize-map.mjs  <in.glb> <out.glb> [--cell 60] [--dump dir] [--props props.json]
+ * optimize-map.mjs  <in.glb> <out.glb> [--cell 60] [--dump dir] [--props props.json] [--windows windows.json]
  *
  * Turns one giant mesh with thousands of materials into something a phone can draw:
  *   1. bakes transforms, drops degenerate triangles, discards normals (the game flat-shades)
@@ -10,6 +10,7 @@
  *   4. welds, then Draco-compresses
  *   5. with --props (made by find-props.py from a --dump), street furniture leaves the city mesh: one copy of each
  *      object ("prop_<n>") and a list of where they stand, so the game can knock them over
+ *   6. with --windows (tools/windows.json), notes where each facade texture has windows, so they can light up at night
  * The output is only understood by world.js (texture index lives in the _LAYER attribute).
  */
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -24,7 +25,7 @@ const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args[i + 1]; };
 const [inPath, outPath] = args;
 if (!inPath || !outPath) { console.error('usage: optimize-map.mjs in.glb out.glb [--cell 60] [--dump dir]'); process.exit(1); }
-const CELL = +opt('cell', 60), DUMP = opt('dump', null), PROPS = opt('props', null) && JSON.parse(fs.readFileSync(opt('props'))), SHEET = 1024;
+const CELL = +opt('cell', 60), DUMP = opt('dump', null), WIN = opt('windows', null) && JSON.parse(fs.readFileSync(opt('windows'))), PROPS = opt('props', null) && JSON.parse(fs.readFileSync(opt('props'))), SHEET = 1024;
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
   'draco3d.decoder': await draco3d.createDecoderModule(),
@@ -162,7 +163,11 @@ for (const [key, c] of cells) {
     .setIndices(acc('SCALAR', c.l.length < 65535 ? new Uint16Array(c.i) : new Uint32Array(c.i)));
   scene.addChild(out.createNode(nm).setMesh(out.createMesh(nm).addPrimitive(prim)));
 }
+const winOut = {}, texList = root.listTextures();                      // layer -> [first, width, step, count] across and down, or 1 for a sign that glows as a whole
+for (const [k, [x, y]] of Object.entries(WIN?.windows ?? {})) { const e = texInfo.get(texList[k]), f = ([a, w, b, n]) => [a, w, n > 1 ? (b - a) / (n - 1) : WIN.size].map(v => +(v / WIN.size).toFixed(4)).concat(n); (winOut[e.size] ??= {})[e.layer] = [...f(x), ...f(y)]; }
+for (const k of WIN?.signs ?? []) { const e = texInfo.get(texList[k]); (winOut[e.size] ??= {})[e.layer] = 1; }
 scene.setExtras({
+  ...(WIN && { windows: winOut }),
   ...(PROPS && { props: { types: PROPS.types.map(({ tris, org, ...t }) => t), items: PROPS.items } }),
   packed: 1, cell: CELL, sheet: SHEET, bounds: { min, max },
   layers: Object.fromEntries(TILES.map(s => [s, buckets[s].length])),

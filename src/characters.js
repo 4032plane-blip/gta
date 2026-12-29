@@ -2,6 +2,7 @@
 // Meshes: assets/peds.* (tools/rig-peds.py). Clips: assets/anims.* (tools/convert-ifp.py). Everyone on screen is listed
 // in CAST as [mesh, texture]. To add a person: run it through the rigger, then add a line to CAST.
 import * as THREE from 'three';
+import { lampLit } from './lights.js';
 import { CFG } from './config.js';
 export const BONES = ['hips', 'chest', 'head', 'armL', 'foreL', 'armR', 'foreR', 'thighL', 'shinL', 'thighR', 'shinR', 'footL', 'footR'];
 const PAR = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9, 8, 10];                                        // parents
@@ -16,8 +17,8 @@ let PEDS = null, ANIM = null, mat = null; const cache = new Map();
 export async function loadCharacters(base) {
   const j = f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
   const [pj, pb, aj, ab, tex] = await Promise.all([j('peds.json').then(r => r.json()), j('peds.bin').then(r => r.arrayBuffer()), j('anims.json').then(r => r.json()), j('anims.bin').then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(base + 'peds.png')]);
-  PEDS = { ...pj, data: new Int16Array(pb) }; ANIM = { clips: aj.clips, data: new Int16Array(ab) }; tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; mat = new THREE.MeshLambertMaterial({ map: tex });
-  for (const m of Object.values(pj.meshes)) if (m.tex) { const t = await new THREE.TextureLoader().loadAsync(base + m.tex); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; m.mat = new THREE.MeshLambertMaterial({ map: t }); }
+  PEDS = { ...pj, data: new Int16Array(pb) }; ANIM = { clips: aj.clips, data: new Int16Array(ab) }; tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; mat = lampLit(new THREE.MeshLambertMaterial({ map: tex }));
+  for (const m of Object.values(pj.meshes)) if (m.tex) { const t = await new THREE.TextureLoader().loadAsync(base + m.tex); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; m.mat = lampLit(new THREE.MeshLambertMaterial({ map: t })); }
 }
 export const clipLength = n => ANIM.clips[n][2];
 /** Unpacks one rigged person and points its UVs at the chosen texture's atlas cell. */

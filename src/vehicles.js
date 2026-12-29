@@ -1,6 +1,7 @@
 // Arcade vehicle physics, procedural bodies, damage states, collisions, and the AI driving helper shared by traffic and police.
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { lampLit } from './lights.js';
 import { wrap } from './characters.js';
 // Shapes, wheel positions, seats and hinges come from assets/vehicles.json (tools/build-vehicles.py). Handling lives here:
 // mass kg, max m/s, acc m/s^2, drive f|r, grip = lateral bite, hp, w = how common it is in traffic
@@ -34,7 +35,7 @@ function carMaterial(color, glass) {
   m.onBeforeCompile = s => {
     s.uniforms.uTex = uTex; s.uniforms.uPaint = paint; s.vertexShader = 'attribute vec2 aUv; attribute vec4 aData; attribute float aLayer; varying vec3 vU; varying vec4 vD;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vU = vec3(aUv, aLayer); vD = aData;');
     s.fragmentShader = 'uniform mediump sampler2DArray uTex; uniform vec3 uPaint; varying vec3 vU; varying vec4 vD;\n' + s.fragmentShader.replace('#include <map_fragment>', 'vec4 tx = texture(uTex, vec3(vU.xy, floor(vU.z + .5))); if (tx.a < .5) discard; vec3 vc = vD.rgb; diffuseColor.rgb *= tx.rgb * vc * vc * mix(vec3(1.), uPaint, step(.3, vD.w));').replace('#include <opaque_fragment>', glass ? 'outgoingLight += vec3(.05, .06, .07);\n#include <opaque_fragment>' : '#include <opaque_fragment>');
-  }; m.customProgramCacheKey = () => 'car' + !!glass; return m;
+  }; m.customProgramCacheKey = () => 'car' + !!glass; return glass ? m : lampLit(m);
 }
 export async function loadVehicles(base) {
   const get = f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; }), img = new Image(); img.src = base + 'vehicles.webp';
@@ -58,7 +59,7 @@ let UID = 1;
 
 export class Vehicle {
   constructor(game, key) {
-    this.game = game; this.key = key; this.T = TYPES[key]; const m = this.model = modelFor(key); huskMat ??= new THREE.MeshLambertMaterial({ color: 0x1a1512 });
+    this.game = game; this.key = key; this.T = TYPES[key]; const m = this.model = modelFor(key); huskMat ??= lampLit(new THREE.MeshLambertMaterial({ color: 0x1a1512 }));
     this.root = new THREE.Group(); this.body = new THREE.Mesh(m.body); this.detail = m.glass ? new THREE.Mesh(m.glass, glassMat()) : null; this.root.add(this.body); if (this.detail) { this.detail.renderOrder = 2; this.root.add(this.detail); } this.root.rotation.order = 'YXZ';
     if (m.door) { this.door = new THREE.Mesh(m.door); this.door.position.set(...m.doorAt); this.root.add(this.door); if (m.window) { this.pane = new THREE.Mesh(m.window, glassMat()); this.pane.renderOrder = 2; this.door.add(this.pane); } } if (m.turret) { this.turret = new THREE.Mesh(m.turret); if (m.turretAt) this.turret.position.set(...m.turretAt); this.root.add(this.turret); }
     this.pos = this.root.position; this.vel = new THREE.Vector3(); this.reset();

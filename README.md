@@ -45,7 +45,7 @@ src/
   missions.js     story, races, rampages
   pickups.js      pickups, hidden packages, Quick Coat garages
   trains.js       subway, elevated line, bridge gates
-  props.js fx.js ui.js audio.js input.js testcity.js
+  props.js lights.js fx.js ui.js audio.js input.js testcity.js
 assets/           what the game loads (about 16 MB)
 tools/            scripts that made the assets; assets/raw/ (originals) is not in git
 tests/            node --test
@@ -57,6 +57,8 @@ vendor/three/     Three.js and its loaders
 1. Put the GLB at `assets/city.glb`. A file made by `tools/optimize-map.mjs` loads fastest; an ordinary GLB (Draco and KTX2 included) is split, downscaled and converted when it loads.
 2. Set the constants at the top of `src/world.js`: `SCALE`, `SPAWN`, `SEA_LEVEL`, `ZONES`, garages, lift bridge.
    To keep street furniture breakable, run it twice: `node tools/optimize-map.mjs in.glb assets/city.glb --dump dump`, then `python3 tools/find-props.py dump props.json` (finds repeated lamps, signals, benches and so on; the shapes to look for are listed in `WANT`), then the first command again with `--props props.json`.
+   Add `--windows tools/windows.json` so building windows light up at night. That file says where the windows are in each facade texture; its numbers are texture positions in the source model, so a different map needs its own list.
+   Street lamps: `src/lights.js`. The 20-second reset of broken street furniture: `RESET` in `src/props.js`.
 3. Rebuild the streets with `tools/raster-nav.mjs` and `tools/build-nav.py`. With the server running, `node tools/check-nav.cjs` (needs Playwright) then drives a probe along every lane, shifts lanes that hit something and drops blocked streets.
 
 If the map fails to load, the game falls back to the built-in district.

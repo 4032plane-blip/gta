@@ -1,5 +1,6 @@
 // Weapons: definitions, hitscan and melee, thrown and rocket projectiles, explosions and fire.
 import * as THREE from 'three';
+import { lampLit } from './lights.js';
 /** dmg per hit (people have 100 health), rate = seconds between shots, spread in radians, two = held in both hands. */
 export const WEAPONS = {
   fist: { name: 'Fists', slot: 0, melee: true, dmg: 13, range: 1.45 },
@@ -21,7 +22,7 @@ export class Weapons {
   constructor(game) { this.game = game; this.shots = []; this.meshes = new Map(); this.meta = {}; this.geos = {}; this.pool = []; }
   async load(base) {
     const [j, b, t] = await Promise.all([fetch(base + 'weapons.json').then(r => r.json()), fetch(base + 'weapons.bin').then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(base + 'weapons.png')]);
-    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; this.mat = new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }); this.meta = j; const all = new THREE.InterleavedBuffer(new Float32Array(b), 8);
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; this.mat = lampLit(new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide })); this.meta = j; const all = new THREE.InterleavedBuffer(new Float32Array(b), 8);
     for (const k in j) { const m = j[k], g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(all.array.slice(m.at * 8, (m.at + m.n) * 8), 8); g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(ib, 3, 3)); g.setAttribute('uv', new THREE.InterleavedBufferAttribute(ib, 2, 6)); g.computeBoundingSphere(); this.geos[k] = g; }
     this.rocketGeo = new THREE.CylinderGeometry(.05, .07, .5, 6).rotateZ(-Math.PI / 2); this.rocketMat = new THREE.MeshLambertMaterial({ color: 0x59604a });
   }
