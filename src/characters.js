@@ -32,6 +32,7 @@ function sample(name, t, loop, q, h) {
   const [o, n, d] = ANIM.clips[name], D = ANIM.data; let f = (loop ? ((t % d) + d) % d : Math.max(0, Math.min(d, t))) / d * (n - 1); const i = Math.min(n - 2, Math.floor(f)), k = f - i; let a = (o + i) * 55, b = a + 55;
   for (let j = 0; j < 3; j++) h[j] = (D[a + j] + (D[b + j] - D[a + j]) * k) / 1000; a += 3; b += 3; for (let j = 0; j < 52; j++) q[j] = (D[a + j] + (D[b + j] - D[a + j]) * k) / 32767;
 }
+const GRIP = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); export { wrap };
 const G = {}, H = {}, FQ = new Float32Array(52), FH = new Float32Array(3), TQ = new THREE.Quaternion(), TE = new THREE.Euler(), pick = a => a[Math.floor(Math.random() * a.length)];
 function mix(a, b, k, o, from, to) { for (let j = from * 4; j < to * 4; j += 4) { const s = a[j] * b[j] + a[j + 1] * b[j + 1] + a[j + 2] * b[j + 2] + a[j + 3] * b[j + 3] < 0 ? -k : k, r = 1 - k; const x = a[j] * r + b[j] * s, y = a[j + 1] * r + b[j + 1] * s, z = a[j + 2] * r + b[j + 2] * s, w = a[j + 3] * r + b[j + 3] * s, l = 1 / (Math.hypot(x, y, z, w) || 1); o[j] = x * l; o[j + 1] = y * l; o[j + 2] = z * l; o[j + 3] = w * l; } }
@@ -42,11 +43,40 @@ export class Character {
     PAR.forEach((p, i) => { const b = this.bones[i], a = AT[i], q = p < 0 ? [0, 0, 0] : AT[p]; b.position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); this.rest.push(b.position.clone()); if (p >= 0) this.bones[p].add(b); });
     this.mesh = new THREE.SkinnedMesh(geometryFor(look), mat); this.mesh.add(this.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.bones)); this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.6);
     this.hand = new THREE.Group(); this.hand.position.set(0, -.3, .02); this.bones[6].add(this.hand);
-    this.pos = this.mesh.position; this.vel = new THREE.Vector3(); this.q0 = new Float32Array(52); this.q1 = new Float32Array(52); this.h0 = new Float32Array(3); this.h1 = new Float32Array(3); this.out = new Float32Array(52); this.reset(look);
+    this.mesh.rotation.order = 'YXZ'; this.pos = this.mesh.position; this.vel = new THREE.Vector3(); this.q0 = new Float32Array(52); this.q1 = new Float32Array(52); this.h0 = new Float32Array(3); this.h1 = new Float32Array(3); this.out = new Float32Array(52); this.reset(look);
   }
   reset(look) {
-    if (look) { this.look = look; this.woman = look.startsWith('woman'); this.mesh.geometry = geometryFor(look); } this.vel.set(0, 0, 0); this.yaw = 0; this.health = 100; this.armor = 0; this.state = 'foot'; this.phase = Math.random() * 6; this.ground = true; this.fall = 0; this.fallDir = 1; this.downT = 0; this.dead = false; this.vehicle = null; this.attack = null; this.aiming = false; this.aimPitch = 0; this.speed = 0; this.crouch = 0; this.weapon = 'fist'; this.hurtT = 0; this.corpseT = 0; this.onFire = 0; this.groundY = 0; this.mesh.visible = true; this.twoHand = false; this.cower = this.handsUp = this.combat = this.cuffed = false; this.gesture = null; this.gait = null; this.cur = { n: 'idle', t: Math.random() * 3, loop: true, rate: 1 }; this.prev = null; this.fade = 1; this.fadeT = .2; this.aimW = 0; this.recoil = 0; this.flinch = null; this.runOver = 0; this.gone = false; this.mesh.scale.setScalar(1); this.mesh.rotation.set(0, 0, 0); this.setWeaponModel?.(null); return this;
+    if (look) { this.look = look; this.woman = look.startsWith('woman'); this.mesh.geometry = geometryFor(look); } this.vel.set(0, 0, 0); this.yaw = 0; this.health = 100; this.armor = 0; this.state = 'foot'; this.phase = Math.random() * 6; this.ground = true; this.fall = 0; this.fallDir = 1; this.downT = 0; this.dead = false; this.vehicle = null; this.attack = null; this.aiming = false; this.aimPitch = 0; this.speed = 0; this.crouch = 0; this.weapon = 'fist'; this.hurtT = 0; this.corpseT = 0; this.onFire = 0; this.groundY = 0; this.mesh.visible = true; this.twoHand = false; this.cower = this.handsUp = this.combat = this.cuffed = false; this.gesture = null; this.gait = null; this.cur = { n: 'idle', t: Math.random() * 3, loop: true, rate: 1 }; this.prev = null; this.fade = 1; this.fadeT = .2; this.aimW = 0; this.recoil = 0; this.flinch = null; this.runOver = 0; this.gone = false; this.mesh.scale.setScalar(1); this.mesh.rotation.set(0, 0, 0); this.seq = null; this.seat = 0; this.passenger = false; this.riding = false; this.target = null; this.strafing = false; this.stamina = 100; this.airT = 0; this.equip('fist'); return this;
   }
+  /** Put a weapon model in the right hand. The supplied models have the grip at the origin, barrel along +X, top along +Y. */
+  equip(id) {
+    this.weapon = id; const W = this.game.weapons, d = W?.def(id); this.twoHand = !!d?.two; const g = W?.geo(id);
+    if (g && !this.wmesh) { this.wmesh = new THREE.Mesh(g, W.mat); this.wmesh.setRotationFromMatrix(GRIP); this.hand.add(this.wmesh); } if (this.wmesh) { this.wmesh.visible = !!g; if (g) this.wmesh.geometry = g; }
+  }
+  muzzle(o) { const m = this.game.weapons.meta[this.weapon]?.muzzle; this.mesh.updateWorldMatrix(true, true); return m && this.wmesh ? this.wmesh.localToWorld(o.set(...m)) : this.hand.localToWorld(o.set(0, -.1, 0)); }
+  // ---- vehicles. Seats: 0 driver, 1 front right, 2 rear left, 3 rear right
+  sit(v, seat = 0) { this.vehicle = v; this.seat = seat; this.passenger = seat > 0; if (seat) v.passengers.push(this); else v.driver = this; this.state = 'drive'; this.seq = null; this.aiming = false; this.attack = null; this.vel.set(0, 0, 0); if (this.wmesh) this.wmesh.visible = false; this.play('carSit', { loop: true, fade: .01 }); this.followSeat(); }
+  followSeat() { const v = this.vehicle; if (!v) { this.state = 'foot'; return; } const s = v.model.seat, i = this.seat, big = i > 1 && (v.T.cls === 'van' || v.T.cls === 'truck' || v.T.cls === 'tank'); this.mesh.visible = !big && v.T.cls !== 'tank'; v.local((i % 2 ? -1 : 1) * s.x, s.y - .95 + (v.T.cls === 'bike' ? -.02 : 0), s.z - (i > 1 ? .95 : 0), this.pos); this.yaw = v.yaw; this.mesh.rotation.copy(v.root.rotation); }
+  /** Plays clips one after another at the car door. steps: [{clip, door, up, at}] - up lifts the body to seat height during the clip. */
+  runSeq(v, steps, done) { this.state = 'enter'; this.seq = { v, steps: [...steps], done, t: 0, d: 0, up0: 0, up1: 0 }; this.vel.set(0, 0, 0); this.aiming = false; this.attack = null; if (this.wmesh) this.wmesh.visible = false; this.nextStep(true); }
+  nextStep(first) {
+    const q = this.seq, s = q.steps.shift(); if (!s) { const h = this.h1, c = Math.cos(this.yaw), n = Math.sin(this.yaw), dx = h[0], dz = h[2]; this.seq = null; if (this.wmesh) this.wmesh.visible = !!this.game.weapons.geo(this.weapon); q.done?.(); if (this.state === 'enter') { this.pos.x += dx * c + dz * n; this.pos.z += -dx * n + dz * c; this.state = 'foot'; this.prev = null; this.cur = { n: 'idle', t: 0, loop: true, rate: 1 }; } return; }
+    const r = s.rate || 1; q.t = q.d = clipLength(s.clip) / r; q.up0 = s.up0 ?? q.up1; q.up1 = s.up1 ?? q.up0; if (s.door !== undefined) q.v.doorWant = s.door; s.at?.(); this.play(s.clip, { rate: r, fade: first ? .12 : .06 });
+  }
+  updateSeq(dt) { const q = this.seq, v = q.v; if (v.gone || v.dead) { this.seq = null; this.state = 'foot'; this.vehicle = null; return; } const k = 1 - q.t / q.d; v.doorPoint(this.pos); this.pos.y += q.up0 + (q.up1 - q.up0) * k; this.yaw = v.yaw; this.mesh.rotation.copy(v.root.rotation); this.groundY = v.pos.y; if ((q.t -= dt) <= 0) this.nextStep(); }
+  /** Get out: with the door animation, or at once when forced (crash, wreck, arrest). */
+  leaveVehicle(force = false, done) {
+    const v = this.vehicle; if (!v) return; if (v.driver === this) v.driver = null; const i = v.passengers.indexOf(this); if (i >= 0) v.passengers.splice(i, 1); this.vehicle = null; this.mesh.visible = true; const side = this.seat % 2 ? -1 : 1;
+    if (!force && this.seat === 0 && v.door) { const up = v.model.seat.y - .464; this.runSeq(v, [{ clip: 'carOut', door: 1, up0: up, up1: 0 }, { clip: 'carClose', door: 1, at: () => setTimeout(() => { v.doorWant = 0; }, 350) }], () => { v.doorWant = 0; done?.(); }); return; }
+    v.local(side * (v.T.wid / 2 + .55), 0, v.model.seat.z - (this.seat > 1 ? .95 : 0), this.pos); const g = this.game.world.groundAt(this.pos.x, this.pos.y + .3, this.pos.z, 1.2, 2.5); if (g) this.pos.y = g.y; this.state = 'foot'; this.passenger = false; this.yaw = v.yaw; this.mesh.rotation.set(0, this.yaw, 0); this.ground = true; this.prev = null; this.cur = { n: 'idle', t: 0, loop: true, rate: 1 }; if (this.wmesh) this.wmesh.visible = !!this.game.weapons.geo(this.weapon); done?.();
+  }
+  /** Handles every state in which the mind has no say. Returns true when the character is free to act. */
+  body(dt) {
+    if (this.hurtT > 0) this.hurtT -= dt; const s = this.state;
+    if (s === 'drive') { this.followSeat(); return this.vehicle && !this.dead; } if (s === 'enter') { this.updateSeq(dt); return false; } if (s === 'down') { this.updateDown(dt); return false; } if (s === 'getup') { this.updateGetup(dt); return false; } if (s === 'drown') return false;
+    if (this.dead) { this.knock(0, 0, 0, 1e9, 'collapse'); return false; } return true;
+  }
+  drown() { if (this.dead) return; this.health = 0; this.dead = true; this.state = 'drown'; this.onDeath?.(null, 'drown'); }
   get alive() { return !this.dead; }
   get chestY() { return this.pos.y + (this.state === 'down' ? .3 : 1.25); }
   /** Feet physics: wish velocity in m/s. Slides along walls, steps up kerbs, sticks to slopes. */
@@ -101,13 +131,15 @@ export class Character {
     const cs = ANIM.clips[n][3] || 1.5, sync = this.cur.loop && ANIM.clips[this.cur.n][3] ? (this.cur.t / clipLength(this.cur.n)) % 1 * clipLength(n) : 0; this.play(n, { loop: true, rate: Math.min(2.4, v / cs), restart: false, t: sync, fade: .2 });
   }
   animate(dt) {
-    this.chooseClip(); const c = this.cur, p = this.prev, O = this.out, B = this.bones; c.t += dt * c.rate; if (this.attack && (this.attack.t += dt) >= this.attack.d) this.attack = null;
+    this.chooseClip(); const c = this.cur, p = this.prev, O = this.out, B = this.bones; c.t += dt * c.rate; const at = this.attack; if (at) { at.t += dt; if (!at.done && at.t >= at.d * at.hit) { at.done = true; at.onHit?.(); } if (at.t >= at.d) this.attack = null; }
     sample(c.n, c.t, c.loop, this.q1, this.h1); let hx = this.h1[0], hy = this.h1[1], hz = this.h1[2], src = this.q1; this.fade = Math.min(1, this.fade + dt / this.fadeT);
     if (p && this.fade < 1) { p.t += dt * p.rate; sample(p.n, p.t, p.loop, this.q0, this.h0); const k = this.fade * this.fade * (3 - 2 * this.fade); hx = this.h0[0] + (hx - this.h0[0]) * k; hy = this.h0[1] + (hy - this.h0[1]) * k; hz = this.h0[2] + (hz - this.h0[2]) * k; mix(this.q0, this.q1, k, O, 0, 13); src = O; } else if (src !== O) O.set(src);
-    if (this.flinch) { const f = this.flinch, d = Math.min(.45, clipLength(f.n)); f.t += dt; if (f.t >= d || this.state !== 'foot') this.flinch = null; else { sample(f.n, f.t, false, FQ, FH); mix(O, FQ, Math.sin(f.t / d * Math.PI) * .8, O, 1, 7); } }
+    if (this.flinch) { const f = this.flinch, d = f.d || Math.min(.45, clipLength(f.n)); f.t += dt; if (f.t >= d || this.state !== 'foot') this.flinch = null; else { sample(f.n, f.t * (f.d ? clipLength(f.n) / d : 1), false, FQ, FH); mix(O, FQ, f.d ? Math.min(1, f.t * 8, (d - f.t) * 8) : Math.sin(f.t / d * Math.PI) * .8, O, 1, 7); } }
     // aiming owns the arms so the gun can follow the camera's pitch while the legs keep their clip
     this.aimW += ((this.aiming && this.state === 'foot' && !this.attack ? 1 : 0) - this.aimW) * Math.min(1, dt * 16); if (this.recoil > 0) this.recoil -= dt * 8;
-    if (this.aimW > .02) { const q = -Math.PI / 2 - this.aimPitch - Math.max(0, this.recoil) * .3, S = (b, x, y, z) => { TQ.setFromEuler(TE.set(x, y, z)); FQ[b * 4] = TQ.x; FQ[b * 4 + 1] = TQ.y; FQ[b * 4 + 2] = TQ.z; FQ[b * 4 + 3] = TQ.w; }; S(0, 0, 0, 0); S(1, .03, 0, 0); S(2, -this.aimPitch * .6, 0, 0); if (this.twoHand) { S(5, q + .45, 0, -.1); S(6, -.5, 0, 0); S(3, q + .1, -.5, -.42); S(4, -.35, 0, 0); } else { S(5, q, 0, .06); S(6, 0, 0, 0); S(3, q + .1, 0, -.5); S(4, -.25, 0, 0); } mix(O, FQ, this.aimW, O, 0, 7); }
+    const S = (b, x, y, z) => { TQ.setFromEuler(TE.set(x, y, z)); FQ[b * 4] = TQ.x; FQ[b * 4 + 1] = TQ.y; FQ[b * 4 + 2] = TQ.z; FQ[b * 4 + 3] = TQ.w; };
+    if (this.aimW > .02 && !(this.flinch?.d)) { const q = -Math.PI / 2 - this.aimPitch - Math.max(0, this.recoil) * .3; S(0, 0, 0, 0); S(1, .03, 0, 0); S(2, -this.aimPitch * .6, 0, 0); if (this.twoHand) { S(5, q + .45, 0, -.1); S(6, -.5, 0, 0); S(3, q + .1, -.5, -.42); S(4, -.35, 0, 0); } else { S(5, q, 0, .06); S(6, 0, 0, 0); S(3, q + .1, 0, -.5); S(4, -.25, 0, 0); } mix(O, FQ, this.aimW, O, 0, 7); }
+    if (this.state === 'drive' && this.vehicle?.T.cls === 'bike') { S(0, .5, 0, 0); S(1, .22, 0, 0); S(2, -.6, 0, 0); for (const [a, f, t, n, o, k] of [[3, 4, 7, 8, 11, 1], [5, 6, 9, 10, 12, -1]]) { S(a, -1.5, 0, k * .16); S(f, -.45, 0, 0); S(t, -1.75, 0, k * .2); S(n, 1.75, 0, 0); S(o, .1, 0, 0); } O.set(FQ); hx = hy = hz = 0; }
     for (let i = 0; i < 13; i++) B[i].quaternion.set(O[i * 4], O[i * 4 + 1], O[i * 4 + 2], O[i * 4 + 3]).normalize(); const r = this.rest[0]; B[0].position.set(r.x + hx, r.y + hy, r.z + hz); if (this.state !== 'drive' && this.state !== 'enter') this.mesh.rotation.set(0, this.yaw, 0); if (this.state !== 'down' && this.state !== 'getup') this.fall = Math.max(0, this.fall - dt * 2.4);
   }
   shadow() { if (this.state !== 'drive' && this.mesh.visible) this.game.fx.shadow(this.pos.x, this.groundY, this.pos.z, .95 + this.fall * .5, .95 + this.fall * .9, this.yaw); }

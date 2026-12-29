@@ -1,0 +1,18 @@
+// Trains on the map's own rail loops: the subway below ground and the elevated line. Track points come from nav.json, never from the roads.
+import * as THREE from 'three';
+const V = new THREE.Vector3(), N = new THREE.Vector3();
+function car(color) { const p = [], c = [], k = new THREE.Color(), box = (w, h, l, x, y, z, col) => { const g = new THREE.BoxGeometry(w, h, l).toNonIndexed().translate(x, y, z); k.set(col); p.push(...g.attributes.position.array); for (let i = 0; i < g.attributes.position.count; i++) c.push(k.r, k.g, k.b); }; box(2.7, 2.1, 15, 0, 1.9, 0, color); box(2.4, .35, 14.7, 0, 3.1, 0, '#5c6265'); box(2.74, .16, 15.02, 0, 1.35, 0, '#b04a2a'); for (let i = -3; i <= 3; i++) box(2.76, .75, 1.35, 0, 2.3, i * 2, '#12181c'); box(1.7, .8, 15.04, 0, 2.3, 0, '#1a2328'); for (const z of [-5, 5]) { box(2.1, .6, 2.6, 0, .5, z, '#202326'); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; }
+export class Trains {
+  constructor(game) {
+    this.game = game; this.lines = []; const S = game.world.S, rails = game.world.rails || {}, mat = new THREE.MeshLambertMaterial({ vertexColors: true }); let i = 0;
+    for (const id in rails) { const P = rails[id].map(([x, y, z]) => new THREE.Vector3(x * S, y * S, z * S)); if (P.length < 10) continue; const len = [0]; for (let k = 1; k <= P.length; k++) len.push(len[k - 1] + P[k % P.length].distanceTo(P[k - 1])); const g = car(id === 'subway' ? '#9aa3a6' : '#7d868a'), L = { id, P, len, total: len[P.length], trains: [] }; for (let t = 0; t < 2; t++) L.trains.push({ s: L.total * t / 2 + 40, v: 14, stop: 0, next: L.total * (t / 2 + .16) % L.total, cars: Array.from({ length: 4 }, () => { const m = new THREE.Mesh(g, mat); m.visible = false; game.scene.add(m); return { m, a: new THREE.Vector3(), b: new THREE.Vector3() }; }) }); this.lines.push(L); i++; }
+  }
+  at(L, s, o) { s = ((s % L.total) + L.total) % L.total; let a = 0, b = L.P.length; while (b - a > 1) { const m = (a + b) >> 1; if (L.len[m] <= s) a = m; else b = m; } const k = (s - L.len[a]) / ((L.len[a + 1] - L.len[a]) || 1); return o.copy(L.P[a]).lerp(L.P[(a + 1) % L.P.length], k); }
+  update(dt) {
+    const g = this.game, f = g.focus; for (const L of this.lines) for (const t of L.trains) {
+      if (t.stop > 0) { t.stop -= dt; t.v = 0; } else { let d = t.next - t.s; if (d < 0) d += L.total; const want = Math.min(17, Math.sqrt(Math.max(.2, d) * 3)); t.v += Math.max(-3 * dt, Math.min(1.8 * dt, want - t.v)); if (d < 1.2 && t.v < 2.5) { t.stop = 7; t.next = (t.next + L.total / 6) % L.total; } } t.s = (t.s + t.v * dt) % L.total;
+      t.cars.forEach((c, i) => { const s = t.s - i * 15.6; this.at(L, s + 5, c.a); this.at(L, s - 5, c.b); const p = c.m.position; p.copy(c.a).add(c.b).multiplyScalar(.5); const d = Math.hypot(p.x - f.x, p.z - f.z); c.m.visible = d < 380; if (!c.m.visible) return; c.m.lookAt(c.a.x, p.y + (c.a.y - c.b.y) * .5, c.a.z); if (i === 0 && d < 90) g.audio.rumble(p, t.v); if (i === 0 && d < 200) g.fx.glow(c.a.x + (c.a.x - p.x) * .5, p.y + 1.6, c.a.z + (c.a.z - p.z) * .5, 1.6, 1, .95, .8, .8);
+        if (d > 40 || t.v < 1) return; N.copy(c.a).sub(c.b).setY(0).normalize(); const hit = q => { V.copy(q.pos).sub(p); return Math.abs(V.y) < 2.5 && Math.abs(V.dot(N)) < 7.8 && Math.abs(V.x * N.z - V.z * N.x) < 1.6; }; g.actors(a => { if (a.state !== 'drive' && !a.dead && hit(a)) { a.knock(N.x * t.v, 4, N.z * t.v, 2); a.hurt(t.v * 14, null, 'train'); g.audio.thud(a.pos); } }); for (const v of g.vehicles.list) if (hit(v)) { v.vel.x = N.x * t.v * 1.2; v.vel.z = N.z * t.v * 1.2; v.sleep = 0; v.damage(400 * dt * t.v, null); } });
+    }
+  }
+}
