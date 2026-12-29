@@ -12,8 +12,8 @@ export const TYPES = {
   bullhorn: { name: 'Bullhorn', cls: 'muscle', mass: 1600, max: 47, acc: 12.5, drive: 'r', grip: 6.8, hp: 1050, w: 2.2 },
   dray: { name: 'Dray', cls: 'suv', mass: 2300, max: 38, acc: 8.8, drive: 'r', grip: 7.8, hp: 1400, w: 2.4 },
   paddock: { name: 'Paddock', cls: 'pickup', mass: 1800, max: 37, acc: 8.6, drive: 'r', grip: 7.6, hp: 1250, w: 2.6 },
-  hackney: { name: 'Hackney Cab', cls: 'sedan', mass: 1550, max: 39, acc: 9.5, drive: 'r', grip: 8.2, hp: 1050, w: 2.2, color: '#e0a21c' },
-  hackvan: { name: 'Hackney Shuttle', cls: 'van', mass: 2000, max: 35, acc: 7.8, drive: 'f', grip: 7.8, hp: 1200, w: 1.6, color: '#e0a21c' },
+  hackney: { name: 'Hackney Cab', cls: 'sedan', mass: 1550, max: 39, acc: 9.5, drive: 'r', grip: 8.2, hp: 1050, w: 2.2, color: '#94691f' },
+  hackvan: { name: 'Hackney Shuttle', cls: 'van', mass: 2000, max: 35, acc: 7.8, drive: 'f', grip: 7.8, hp: 1200, w: 1.6, color: '#94691f' },
   medic: { name: 'Ambulance', cls: 'van', mass: 3200, max: 38, acc: 8, drive: 'r', grip: 7.6, hp: 1800, w: .35, color: '#e9e6df', siren: true, bar: [2.95, 1.6] },
   ladder: { name: 'Fire Engine', cls: 'truck', mass: 9000, max: 33, acc: 6.5, drive: 'r', grip: 7.6, hp: 3600, w: .3, color: '#b01a16', siren: true, bar: [3.05, 3] },
   wasp: { name: 'Wasp 600', cls: 'bike', mass: 320, max: 58, acc: 17, drive: 'r', grip: 11, hp: 500, w: 1.1 },
@@ -23,7 +23,8 @@ export const TYPES = {
   troop: { name: 'Troop Truck', cls: 'truck', mass: 9000, max: 36, acc: 8, drive: 'r', grip: 8, hp: 3600, color: '#ffffff' },
   tank: { name: 'Mastiff', cls: 'tank', mass: 40000, max: 19, acc: 6.5, drive: 'r', grip: 12, hp: 9000, color: '#ffffff' },
 };
-const PAINT = ['#7a1f1f', '#23415f', '#2f5a38', '#9a9ca0', '#1d1f22', '#d8d3c4', '#5f4a34', '#b0651f', '#2c6a6c', '#54365c', '#c2b27a', '#3a3f48', '#8f1620', '#1b4f8a', '#e4e6e8'];
+// Civilian paint: muted, slightly dirty early-2000s colours. Daylight brightens them about 1.5x, so they are picked dark; common colours are listed twice.
+export const PAINT = ['#75787a', '#75787a', '#4a4d50', '#4a4d50', '#191a1c', '#191a1c', '#a09d94', '#a09d94', '#4b1f1e', '#4b1f1e', '#5c2a24', '#2a3747', '#2a3747', '#3f5160', '#2b3a30', '#4a4e38', '#4a3a2b', '#6b5b45', '#857a62', '#37474a', '#6a4529', '#3a303a'];
 
 // ------------------------------------------------------------------ models
 const models = new Map(), mats = new Map(), uTex = { value: null }; let huskMat, wheelGeo = {}; export let HELI = null;

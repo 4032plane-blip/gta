@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WEAPONS } from './weapons.js';
 import { WORLD } from './world.js';
+import { PAINT } from './vehicles.js';
 const C = { weapon: [1, .75, .25], health: [1, .25, .3], armor: [.35, .65, 1], cash: [.3, 1, .4], bribe: [.5, .6, 1], package: [1, .5, .9] };
 const col = (g, c) => { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const shape = (pts, d) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2); };
@@ -43,7 +44,7 @@ export class Pickups {
     for (const r of this.garages || []) {
       if (r.cool > 0) r.cool -= dt; const d = Math.hypot(r.x - f.x, r.z - f.z); if (d > 90) continue; g.marker(r.x, r.y, r.z, 2.6, .25, 1, .45); const v = pl.vehicle; if (!v || d > r.r || r.cool > 0 || v.speed > 9 || g.frozen || Math.abs(r.y - f.y) > 3) { if (d > 14) r.told = false; continue; }
       if (r.told) continue; r.told = true; if (['patrol', 'tacvan', 'bureau', 'troop', 'tank', 'ladder', 'medic'].includes(v.key)) { g.ui.hint('Quick Coat: "I am not touching that one."'); continue; } const cost = g.police.stars ? 1000 * g.police.stars : 150; if (g.player.cash < cost) { g.ui.hint(`Quick Coat: a respray costs $${cost}. Come back when you have it.`); continue; }
-      r.cool = 20; g.frozen = true; g.ui.fade(1, .5); g.audio.spray(); setTimeout(() => { g.earn(-cost); const c = ['#7a1f1f', '#23415f', '#2f5a38', '#d8d3c4', '#1d1f22', '#b0651f', '#54365c', '#1b4f8a'].filter(c => c !== v.color); if (!v.T.color) v.setColor(c[Math.floor(Math.random() * c.length)]); v.health = v.T.hp; v.burn = 0; v.flat = false; v.vel.set(0, 0, 0); g.police.reset(); g.world.advance(180); g.ui.fade(0, .6); g.frozen = false; g.ui.big('Quick Coat', `Resprayed and repaired. $${cost}`); g.missions.onEvent('respray', { vehicle: v }); }, 1500);
+      r.cool = 20; g.frozen = true; g.ui.fade(1, .5); g.audio.spray(); setTimeout(() => { g.earn(-cost); const c = PAINT.filter(c => c !== v.color); if (!v.T.color) v.setColor(c[Math.floor(Math.random() * c.length)]); v.health = v.T.hp; v.burn = 0; v.flat = false; v.vel.set(0, 0, 0); g.police.reset(); g.world.advance(180); g.ui.fade(0, .6); g.frozen = false; g.ui.big('Quick Coat', `Resprayed and repaired. $${cost}`); g.missions.onEvent('respray', { vehicle: v }); }, 1500);
     }
   }
 }
